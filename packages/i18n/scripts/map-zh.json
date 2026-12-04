@@ -355,6 +355,7 @@
     "Jogador 2": "玩家2",
     "Ocultar": "隐藏"
   },
+  "nav.shop": "商店",
   "game.win_status": "你赢了！",
   "game.lose_status": "人工智能赢了！",
   "game.win.human": "你赢了人工智能。恭喜！",

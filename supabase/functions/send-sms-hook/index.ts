@@ -127,7 +127,7 @@ Deno.serve(async (req) => {
   }
 
   const payload = await req.text();
-  const secret = Deno.env.get('SUPABASE_AUTH_HOOK_SECRET');
+  const secret = Deno.env.get('SEND_SMS_HOOK_SECRET');
 
   if (secret && !(await verifySignature(secret, req, payload))) {
     return new Response(JSON.stringify({ error: 'assinatura inválida' }), {

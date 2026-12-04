@@ -51,6 +51,7 @@ export function StatsScreen() {
         </div>
       </GameCard>
 
+      <div className="grid gap-4 lg:grid-cols-2">
       {/* Gráfico de XP ao longo do tempo */}
       <GameCard className="p-4">
         <SectionTitle title="Progresso de XP" />
@@ -79,6 +80,9 @@ export function StatsScreen() {
         </div>
       </GameCard>
 
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
       {/* Por dificuldade */}
       <GameCard className="p-4">
         <SectionTitle title="Por dificuldade da IA" />
@@ -107,6 +111,8 @@ export function StatsScreen() {
           <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-p2" /> Derrotas</span>
         </div>
       </GameCard>
+
+      </div>
 
       {/* Heatmap de atividade mensal (últimas 12 semanas) */}
       <GameCard className="p-4">
@@ -443,9 +449,9 @@ function ActivityHeatmap({ matches }: { matches: MatchRecord[] }) {
 
   return (
     <div className="overflow-x-auto scrollbar-custom">
-      <div className="min-w-[280px]">
+          <div className="min-w-[240px] sm:min-w-[280px] lg:min-w-[640px]">
         {/* Labels dos meses */}
-        <div className="flex gap-[3px] mb-1 ml-7">
+        <div className="flex gap-[3px] lg:gap-[4px] mb-1 ml-7">
           {Array.from({ length: WEEKS }).map((_, w) => {
             const ml = monthCols.find((m) => m.col === w);
             return (
@@ -457,7 +463,7 @@ function ActivityHeatmap({ matches }: { matches: MatchRecord[] }) {
         </div>
         <div className="flex gap-1">
           {/* Labels dos dias */}
-          <div className="flex flex-col gap-[3px] mr-1">
+          <div className="flex flex-col gap-[3px] lg:gap-[4px] mr-1">
             {dayLabels.map((label, d) => (
               <div key={d} className="h-[10px] text-[8px] text-muted-foreground leading-[10px]">
                 {d % 2 === 0 ? label : ''}
@@ -465,9 +471,9 @@ function ActivityHeatmap({ matches }: { matches: MatchRecord[] }) {
             ))}
           </div>
           {/* Grid de quadrados */}
-          <div className="flex gap-[3px]">
+          <div className="flex gap-[3px] lg:gap-[4px]">
             {Array.from({ length: WEEKS }).map((_, w) => (
-              <div key={w} className="flex flex-col gap-[3px]">
+              <div key={w} className="flex flex-col gap-[3px] lg:gap-[4px]">
                 {Array.from({ length: DAYS }).map((_, d) => {
                   const cell = grid[d][w];
                   const intensity = cell.count / maxCount;
@@ -477,7 +483,7 @@ function ActivityHeatmap({ matches }: { matches: MatchRecord[] }) {
                       initial={{ scale: 0, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
                       transition={{ delay: (w * 7 + d) * 0.005, duration: 0.2 }}
-                      className="w-[10px] h-[10px] rounded-sm"
+                      className="w-[10px] h-[10px] rounded-sm lg:h-[14px] lg:w-[14px]"
                       style={{
                         backgroundColor: cell.count === 0
                           ? 'var(--surface-2)'
@@ -501,8 +507,8 @@ function ActivityHeatmap({ matches }: { matches: MatchRecord[] }) {
         <div className="flex items-center justify-end gap-1 mt-2 text-[8px] text-muted-foreground">
           <span>Menos</span>
           <div className="w-[10px] h-[10px] rounded-sm bg-surface-2" />
-          <div className="w-[10px] h-[10px] rounded-sm" style={{ backgroundColor: 'oklch(0.4 0.1 152)' }} />
-          <div className="w-[10px] h-[10px] rounded-sm" style={{ backgroundColor: 'oklch(0.55 0.14 152)' }} />
+          <div className="w-[10px] h-[10px] rounded-sm lg:h-[14px] lg:w-[14px]" style={{ backgroundColor: 'oklch(0.4 0.1 152)' }} />
+          <div className="w-[10px] h-[10px] rounded-sm lg:h-[14px] lg:w-[14px]" style={{ backgroundColor: 'oklch(0.55 0.14 152)' }} />
           <div className="w-[10px] h-[10px] rounded-sm bg-p1" />
           <span>Mais</span>
         </div>

@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Defs, Line, Pattern, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 import { GameButton, GameLogo } from '@/components/game/ui';
 import { TiraHeading, TiraScreen, TiraText, alpha } from '@/components/tira';
+import { useT } from '@/lib/i18n/hook';
 import { motion } from '@/lib/motion';
 import { colors, radii, spacing, typography } from '@/theme';
 
@@ -17,6 +18,7 @@ const BODY = typography.fontFamily.body;
 
 export default function WelcomeScreen() {
   const insets = useSafeAreaInsets();
+  const { t } = useT();
 
   return (
     <TiraScreen
@@ -41,10 +43,10 @@ export default function WelcomeScreen() {
       >
         <GameLogo size="lg" />
         <TiraHeading level="h1" align="center" style={{ marginTop: spacing[3], letterSpacing: 1.0125, lineHeight: 40.5 }}>
-          TIRA O COCÓ DO MEIO
+          {t('app.title')}
         </TiraHeading>
         <TiraText variant="gold" size="md" weight="medium">
-          Joga, desafia, ganha!
+          {t('app.subtitle')}
         </TiraText>
       </motion.div>
 
@@ -56,7 +58,7 @@ export default function WelcomeScreen() {
         style={{ alignSelf: 'center', maxWidth: 320, marginBottom: spacing[6] }}
       >
         <TiraText size="sm" variant="muted" align="center">
-          O clássico jogo de estratégia angolano. Agora online, com pessoas reais!
+          {t('app.description')}
         </TiraText>
       </motion.div>
 
@@ -67,9 +69,9 @@ export default function WelcomeScreen() {
         transition={{ duration: 0.5, delay: 0.2 }}
         style={{ width: '100%', gap: 10, marginBottom: spacing[8] }}
       >
-        <BenefitRow icon={<Bot size={16} color={colors.gold} />} text="Joga online ou offline" />
-        <BenefitRow icon={<Users size={16} color={colors.gold} />} text="Salas e torneios" />
-        <BenefitRow icon={<Gift size={16} color={colors.gold} />} text="Bónus e modo gratuito" />
+        <BenefitRow icon={<Bot size={16} color={colors.gold} />} text={t('welcome.benefit1')} />
+        <BenefitRow icon={<Users size={16} color={colors.gold} />} text={t('welcome.benefit2')} />
+        <BenefitRow icon={<Gift size={16} color={colors.gold} />} text={t('welcome.benefit3')} />
       </motion.div>
 
       {/* Ações */}
@@ -83,11 +85,11 @@ export default function WelcomeScreen() {
           variant="primary"
           style={{ width: '100%', height: spacing[12] }}
           onPress={() => router.push('/auth')}
-          accessibilityLabel="Criar conta"
+          accessibilityLabel={t('welcome.create')}
         >
           <Swords size={20} color={colors.primaryForeground} />
           <Text style={{ fontSize: 15.75, fontWeight: '600', color: colors.primaryForeground, fontFamily: BODY }}>
-            Criar conta
+            {t('welcome.create')}
           </Text>
         </GameButton>
         <GameButton
@@ -95,18 +97,18 @@ export default function WelcomeScreen() {
           style={{ width: '100%', height: spacing[12] }}
           textStyle={{ fontSize: 15.75 }}
           onPress={() => router.push('/auth')}
-          accessibilityLabel="Entrar"
+          accessibilityLabel={t('welcome.login')}
         >
-          Entrar
+          {t('welcome.login')}
         </GameButton>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Continuar como convidado"
+          accessibilityLabel={t('welcome.guest')}
           onPress={() => router.push('/')}
           style={{ width: '100%', paddingVertical: 10 }}
         >
           <Text style={{ textAlign: 'center', fontSize: 15.75, color: colors.textMuted, fontFamily: BODY }}>
-            Continuar como convidado
+            {t('welcome.guest')}
           </Text>
         </Pressable>
       </motion.div>
@@ -118,7 +120,7 @@ export default function WelcomeScreen() {
         align="center"
         style={{ marginTop: spacing[6], maxWidth: 320, alignSelf: 'center' }}
       >
-        Bónus de boas-vindas até 5.000 KZ. Moeda virtual, sem dinheiro real.
+        {t('welcome.bonus')}
       </TiraText>
     </TiraScreen>
   );

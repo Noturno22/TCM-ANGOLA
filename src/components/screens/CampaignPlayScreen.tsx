@@ -144,7 +144,7 @@ export function CampaignPlayScreen() {
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-background overflow-hidden">
+    <div className="fixed inset-0 z-40 flex flex-col bg-background overflow-hidden min-h-screen-safe">
       <div className="pointer-events-none absolute inset-0 angolan-pattern opacity-30" />
 
       {/* Cabeçalho */}
@@ -277,7 +277,7 @@ export function CampaignPlayScreen() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-background/95 backdrop-blur-sm p-4"
+            className="absolute inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto overflow-x-hidden bg-background/95 backdrop-blur-sm p-3 sm:p-4"
           >
             <motion.div
               initial={{ scale: 0.8, y: 20 }}

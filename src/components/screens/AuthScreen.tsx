@@ -16,6 +16,13 @@ const DEFAULT_DDI = '+244';
  */
 const E2E_AUTH = process.env.NEXT_PUBLIC_E2E_AUTH === '1';
 
+function normalizeAngolaPhone(input: string): string {
+  const digits = input.replace(/\D/g, '');
+  if (digits.startsWith('00244')) return `+${digits.slice(2)}`;
+  if (digits.startsWith('244')) return `+${digits}`;
+  return `+244${digits}`;
+}
+
 function GoogleIcon({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
@@ -56,8 +63,21 @@ export function AuthScreen() {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
+  useEffect(() => {
+    const value = new URLSearchParams(window.location.search).get('auth_error');
+    if (value) setUrlError('Não foi possível concluir o login. Tenta novamente.');
+  }, []);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
   // Com sessão ativa, volta para casa.
   useEffect(() => {
@@ -65,19 +85,37 @@ export function AuthScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  const digits = phone.replace(/\D/g, '');
-  const fullPhone = `${DEFAULT_DDI}${digits}`;
-  const phoneValid = digits.length >= 9;
+  const fullPhone = normalizeAngolaPhone(phone);
+  const national = fullPhone.startsWith('+244') ? fullPhone.slice(4) : fullPhone.slice(1);
+  const phoneValid = national.length === 9;
+
+  useEffect(() => {
+    if (step !== 'otp' || otp.length !== 6 || pending) return;
+    void verifyPhoneOtp(fullPhone, otp);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [otp, step]);
 
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
     setNotice(null);
+    setUrlError(null);
     if (!phoneValid) return;
     const ok = await sendPhoneOtp(fullPhone);
     if (ok) {
       setStep('otp');
       setOtp('');
+      setCooldown(30);
       setNotice(`Enviámos um código para ${fullPhone}.`);
+    }
+  }
+
+  async function handleResendOtp() {
+    setNotice(null);
+    const ok = await sendPhoneOtp(fullPhone);
+    if (ok) {
+      setOtp('');
+      setCooldown(30);
+      setNotice(`Novo código enviado para ${fullPhone}.`);
     }
   }
 
@@ -263,21 +301,31 @@ export function AuthScreen() {
 
             <button
               type="button"
+              onClick={handleResendOtp}
+              disabled={cooldown > 0 || pending}
+              className="w-full text-center text-sm text-gold hover:text-foreground py-1 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {cooldown > 0 ? `Reenviar código (${cooldown}s)` : 'Reenviar código'}
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 setStep('choose');
                 clearError();
                 setNotice(null);
+                setUrlError(null);
               }}
               className="w-full text-center text-sm text-muted-foreground hover:text-foreground py-1"
             >
-              Alterar número / reenviar
+              Alterar número
             </button>
           </form>
         )}
 
-        {error && (
+        {(error || urlError) && (
           <p className="text-xs text-p2 bg-p2/10 border border-p2/30 rounded-xl px-3 py-2 mt-3">
-            {error}
+            {urlError ?? error}
           </p>
         )}
         {notice && (

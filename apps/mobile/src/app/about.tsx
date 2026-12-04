@@ -10,9 +10,11 @@ import { Text, View } from 'react-native';
 import { motion } from '@/lib/motion';
 import { GameButton, GameCard, GameLogo, SectionTitle } from '@/components/game/ui';
 import { TiraScreen, alpha } from '@/components/tira';
+import { useT } from '@/lib/i18n/hook';
 import { colors, radii, spacing, typography } from '@/theme';
 
 export default function AboutScreen() {
+  const { t } = useT();
   return (
     <TiraScreen>
       {/* Hero */}
@@ -33,7 +35,7 @@ export default function AboutScreen() {
             textAlign: 'center',
           }}
         >
-          TIRA O COCÓ DO MEIO
+          {t('app.title')}
         </Text>
         <Text
           style={{
@@ -48,33 +50,33 @@ export default function AboutScreen() {
             textShadowRadius: 12,
           }}
         >
-          Simples de começar, difícil de dominar
+          {t('about.tagline')}
         </Text>
       </motion.div>
 
       {/* Cartão de identidade */}
       <GameCard glow="gold" style={{ padding: spacing[5] }}>
-        <SectionTitle title="Identidade" />
+        <SectionTitle title={t('about.identity')} />
         <View style={{ gap: spacing[3] }}>
           <InfoRow
             icon={<Tag width={16} height={16} color={colors.textMuted} />}
-            label="Nome"
-            value="Tira o Cocó do Meio"
+            label={t('about.name')}
+            value={t('app.title')}
           />
           <InfoRow
             icon={<BookOpen width={16} height={16} color={colors.textMuted} />}
-            label="Categoria"
-            value="Jogo de estratégia · Tabuleiro"
+            label={t('about.category')}
+            value={t('about.category_value')}
           />
           <InfoRow
             icon={<MapPin width={16} height={16} color={colors.textMuted} />}
-            label="Origem"
-            value="Angola"
+            label={t('about.origin')}
+            value={t('about.origin_value')}
             highlight="gold"
           />
           <InfoRow
             icon={<Hash width={16} height={16} color={colors.textMuted} />}
-            label="Versão"
+            label={t('about.version')}
             value="1.0"
           />
         </View>
@@ -82,40 +84,20 @@ export default function AboutScreen() {
 
       {/* Sobre o jogo */}
       <GameCard style={{ padding: spacing[5] }}>
-        <SectionTitle title="Sobre o Jogo" />
+        <SectionTitle title={t('about.about_title')} />
         <View style={{ gap: spacing[3] }}>
-          <Text style={PARAGRAPH}>
-            <Text style={STRONG}>Tira o Cocó do Meio</Text> é um clássico jogo de estratégia para 2
-            jogadores, enraizado na tradição angolana. Cada jogador comanda três peças num tabuleiro
-            3x3 e tenta ser o primeiro a formar uma linha de três.
-          </Text>
-          <Text style={PARAGRAPH}>
-            Com regras simples mas profundidade estratégica, o jogo pertence à mesma família dos
-            jogos de alinhamento africanos — onde cada jogada conta e um pequeno erro pode decidir a
-            partida.
-          </Text>
+          <Text style={PARAGRAPH}>{t('about.p1')}</Text>
+          <Text style={PARAGRAPH}>{t('about.p2')}</Text>
         </View>
       </GameCard>
 
       {/* Identidade cultural angolana */}
       <GameCard style={{ padding: spacing[5] }}>
-        <SectionTitle title="Identidade Angolana" />
+        <SectionTitle title={t('about.cultural_title')} />
         <View style={{ gap: spacing[3] }}>
-          <Text style={PARAGRAPH}>
-            Este jogo é uma <Text style={STRONG}>homenagem contemporânea</Text> à cultura angolana. A
-            paleta de cores — verdes, vermelhos e dourados — evoca a bandeira nacional e os tecidos
-            tradicionais, sem cair em estereótipos.
-          </Text>
-          <Text style={PARAGRAPH}>
-            Os padrões geométricos que decoram a interface inspiram-se na arte visual angolana
-            contemporânea: linhas limpas, simetria e contrastes fortes. O objetivo é celebrar uma
-            Angola <Text style={STRONG}>moderna, urbana e digital</Text>, nem rural-arcaica nem
-            exotizada.
-          </Text>
-          <Text style={PARAGRAPH}>
-            Tira o Cocó do Meio é um convite a conhecer um pedaço do património lúdico angolano — de
-            forma leve, competitiva e orgulhosa.
-          </Text>
+          <Text style={PARAGRAPH}>{t('about.c1')}</Text>
+          <Text style={PARAGRAPH}>{t('about.c2')}</Text>
+          <Text style={PARAGRAPH}>{t('about.c3')}</Text>
         </View>
       </GameCard>
 
@@ -125,19 +107,19 @@ export default function AboutScreen() {
           variant="outline"
           style={{ flex: 1 }}
           onPress={() => router.push('/how-to-play')}
-          accessibilityLabel="Abrir como jogar"
+          accessibilityLabel={t('settings.how_to_play')}
         >
           <BookOpen width={16} height={16} color={colors.text} />
-          <Text style={ACTION_TEXT}>Como Jogar</Text>
+          <Text style={ACTION_TEXT}>{t('settings.how_to_play')}</Text>
         </GameButton>
         <GameButton
           variant="p1"
           style={{ flex: 1 }}
           onPress={() => router.push('/tutorial')}
-          accessibilityLabel="Abrir tutorial"
+          accessibilityLabel={t('nav.tutorial')}
         >
           <GraduationCap width={16} height={16} color={colors.white} />
-          <Text style={[ACTION_TEXT, { color: colors.white }]}>Tutorial</Text>
+          <Text style={[ACTION_TEXT, { color: colors.white }]}>{t('nav.tutorial')}</Text>
         </GameButton>
       </View>
 
@@ -152,21 +134,11 @@ export default function AboutScreen() {
       >
         <View style={CREDITS_ROW}>
           <Heart width={14} height={14} color={colors.p2} />
-          <Text style={CREDIT_TEXT}>
-            Inspirado na cultura angolana.{' '}
-            <Text
-              style={{
-                color: colors.text,
-                fontWeight: typography.fontWeight.medium,
-              }}
-            >
-              Feito com orgulho.
-            </Text>
-          </Text>
+          <Text style={CREDIT_TEXT}>{t('about.credits')}</Text>
         </View>
         <View style={CREDITS_ROW}>
           <Info width={12} height={12} color={colors.textMuted} />
-          <Text style={SMALL_CREDIT_TEXT}>Moeda virtual · Sem dinheiro real</Text>
+          <Text style={SMALL_CREDIT_TEXT}>{t('wallet.virtual')}</Text>
         </View>
       </View>
     </TiraScreen>
@@ -178,11 +150,6 @@ const PARAGRAPH = {
   fontFamily: typography.fontFamily.body,
   fontSize: typography.fontSize.sm,
   lineHeight: 22.75,
-} as const;
-
-const STRONG = {
-  color: colors.text,
-  fontWeight: typography.fontWeight.bold,
 } as const;
 
 const ACTION_TEXT = {

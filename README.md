@@ -92,6 +92,7 @@ bun run lint && bun run typecheck && bun run test && bun run e2e
 ## Documentação
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — arquitetura, motor, economia, segurança.
+- [`docs/ECONOMIA_APOSTAS.md`](docs/ECONOMIA_APOSTAS.md) — apostas por stake exato, escrow, liquidação e auditoria.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — registo de decisões (incl. D1–D6).
 - [`docs/PROGRESS.md`](docs/PROGRESS.md) — estado por fase.
 - [`docs/RELEASE.md`](docs/RELEASE.md) — como publicar (Vercel + EAS + Supabase).

@@ -1,36 +1,33 @@
-'use client';
+﻿'use client';
 
-import { useEffect, useState, useCallback, forwardRef } from 'react';
-import type { ComponentProps, ReactNode } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
-  RotateCcw,
-  LogOut,
-  Flag,
-  MessageCircle,
-  Clock,
   ChevronLeft,
-  Undo2,
+  Clock,
   Eye,
+  Flag,
+  History,
+  LogOut,
+  MessageCircle,
+  RotateCcw,
   Trophy,
-  Handshake,
-  Frown,
+  Undo2,
 } from 'lucide-react';
+import { getLegalMoves, isGameOver, type Move, type PlayerId, type Square, type Threat } from '@tira/engine';
 import { useApp } from '@/store/app';
 import { useGame } from '@/store/game';
 import { useSettings } from '@/store/settings';
 import { useI18n } from '@/lib/i18n/hook';
 import type { I18nKey, I18nVars } from '@/lib/i18n';
-
-type Translator = (key: I18nKey, vars?: I18nVars) => string;
-import { isGameOver, type Square, type Threat, type Move, type Cell } from '@tira/engine';
 import { playSound } from '@/lib/sound';
 import { Board } from '@/components/game/Board';
 import { ArenaBackground } from '@/components/game/ArenaBackground';
 import { RobotAvatar } from '@/components/game/RobotAvatar';
-import { GameButton, GameCard } from '@/components/game/ui';
-import { Confetti } from '@/components/game/Confetti';
 import { CocoDoMeioPopup } from '@/components/game/CocoDoMeioPopup';
+import { ActionFan, type ActionFanItem } from '@/components/game/ActionFan';
+import { GameOverOverlay, type EndStat, type EndVariant, type EndReward } from '@/components/game/GameOverOverlay';
+import { NEON } from '@/components/game/neon';
 import { isTrappedInMiddle } from '@/lib/cocoDoMeio';
 import {
   AlertDialog,
@@ -41,14 +38,32 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
+
+type Translator = (key: I18nKey, vars?: I18nVars) => string;
+
+const { green: GREEN, greenSoft: GREEN_SOFT, red: RED, redSoft: RED_SOFT, gold: GOLD, goldSoft: GOLD_SOFT } = NEON;
+
+type BannerTone = 'green' | 'red' | 'gold';
+
+const BANNER_TONE: Record<BannerTone, { from: string; to: string; text: string; glow: string }> = {
+  green: { from: 'rgba(45,255,120,0.12)', to: 'rgba(45,255,120,0.95)', text: GREEN_SOFT, glow: 'rgba(45,255,120,0.85)' },
+  red: { from: 'rgba(255,59,59,0.12)', to: 'rgba(255,59,59,0.95)', text: RED_SOFT, glow: 'rgba(255,59,59,0.85)' },
+  gold: { from: 'rgba(245,180,38,0.12)', to: 'rgba(245,180,38,0.95)', text: GOLD_SOFT, glow: 'rgba(245,180,38,0.85)' },
+};
+
+function formatClock(seconds: number): string {
+  const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+  const s = String(seconds % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
 
 export function GameScreen() {
   const { t } = useI18n();
   const navigate = useApp((s) => s.navigate);
   const back = useApp((s) => s.back);
+  const reduceMotion = useSettings((s) => s.reduceMotion);
   const {
     state,
     mode,
@@ -64,85 +79,68 @@ export function GameScreen() {
     currentThreats,
     showThreats,
     timePerTurn,
+    startTime,
     selectSquare,
     attemptMove,
     resign,
-    forfeit,
     restart,
     undo,
     toggleThreats,
+    lastResult,
   } = useGame();
 
-  const [p1Time, setP1Time] = useState(timePerTurn);
-  const [p2Time, setP2Time] = useState(timePerTurn);
-  const reduceMotion = useSettings((s) => s.reduceMotion);
-  const hasClock = timePerTurn > 0;
+  const gameOver = isGameOver(state);
+  const isBoardDisabled =
+    gameOver || mode === 'cvc' || ((mode === 'pve' || mode === 'practice') && state.currentPlayer !== humanSide);
 
-  // Relógio por turno (configurável: 45s normal, 15s rápido, 0 sem relógio)
-  useEffect(() => {
-    if (!hasClock || isGameOver(state)) return;
-    const interval = setInterval(() => {
-      if (state.currentPlayer === 'P1') {
-        setP1Time((t) => {
-          const next = Math.max(0, t - 1);
-          // Som de countdown nos últimos 5 segundos (apenas vez do humano)
-          if (next <= 5 && next > 0 && (mode === 'pvp' || (mode === 'pve' && state.currentPlayer === humanSide))) {
-            playSound('countdown');
-          }
-          return next;
-        });
-      } else {
-        setP2Time((t) => {
-          const next = Math.max(0, t - 1);
-          if (next <= 5 && next > 0 && (mode === 'pvp' || (mode === 'pve' && state.currentPlayer === humanSide))) {
-            playSound('countdown');
-          }
-          return next;
-        });
-      }
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [state, mode, humanSide, hasClock]);
+  const handleTimeout = useCallback((player: PlayerId) => {
+    const current = useGame.getState();
+    if (current.timePerTurn <= 0 || isGameOver(current.state)) return;
+    if (current.state.currentPlayer !== player) return;
+    const legal = getLegalMoves(current.state, player);
+    if (legal.length === 0) return;
+    const move = legal[Math.floor(Math.random() * legal.length)];
+    current.selectSquare(move.from);
+    current.attemptMove(move.to);
+  }, []);
+  const handleP1Timeout = useCallback(() => handleTimeout('P1'), [handleTimeout]);
+  const handleP2Timeout = useCallback(() => handleTimeout('P2'), [handleTimeout]);
 
-  // Reset relógio quando muda o turno — padrão "adjust state during render"
-  const [lastPlayer, setLastPlayer] = useState(state.currentPlayer);
-  if (hasClock && lastPlayer !== state.currentPlayer) {
-    setLastPlayer(state.currentPlayer);
-    if (state.currentPlayer === 'P1') setP1Time(timePerTurn);
-    else setP2Time(timePerTurn);
-  }
-
-  useEffect(() => {
-    if (!hasClock || isGameOver(state) || mode === 'cvc') return;
-    const timeLeft = state.currentPlayer === 'P1' ? p1Time : p2Time;
-    if (timeLeft === 0) {
-      forfeit(state.currentPlayer);
-    }
-  }, [p1Time, p2Time, hasClock, state, mode, forfeit]);
-
-  const handleSquareClick = useCallback(
+  const onSquareClick = useCallback(
     (sq: Square) => {
-      if (isGameOver(state)) return;
-      if (mode === 'cvc') return;
-      if ((mode === 'pve' || mode === 'practice') && state.currentPlayer !== humanSide) return;
-
+      if (isBoardDisabled) return;
       const cell = state.board[sq - 1];
       if (cell === state.currentPlayer) {
-        // Selecionar peça
         selectSquare(sq);
       } else if (selectedSquare && validTargets.includes(sq)) {
-        // Mover para destino
         attemptMove(sq);
       }
     },
-    [state, mode, humanSide, selectedSquare, validTargets, selectSquare, attemptMove],
+    [isBoardDisabled, state, selectedSquare, validTargets, selectSquare, attemptMove],
   );
 
-  // Ameaças para destacar (modo tutorial)
-  const threatSquares: Square[] = showThreats
-    ? currentThreats.map((t) => t.to)
-    : [];
+  const [confirmAction, setConfirmAction] = useState<'resign' | 'exit' | null>(null);
+  const isExitConfirm = confirmAction === 'exit';
+  const runConfirmAction = useCallback(() => {
+    const action = confirmAction;
+    setConfirmAction(null);
+    if (action === 'resign') {
+      resign();
+      return;
+    }
+    if (action === 'exit') {
+      if (!isGameOver(useGame.getState().state)) resign();
+      back();
+    }
+  }, [confirmAction, resign, back]);
 
+  const flipped = (mode === 'pve' || mode === 'practice') && humanSide === 'P2';
+  const p1Active = state.currentPlayer === 'P1' && !gameOver;
+  const p2Active = state.currentPlayer === 'P2' && !gameOver;
+  const turnKey = `${startTime}:${state.moveCount}:${state.currentPlayer}`;
+
+  const modeLabel =
+    mode === 'pvp' ? t('mode.pvp') : mode === 'pve' ? t('game.vs_ai') : mode === 'cvc' ? t('mode.cvc') : t('mode.practice');
   const p1Label =
     mode === 'pvp'
       ? t('game.player1')
@@ -160,94 +158,96 @@ export function GameScreen() {
           ? t('game.you')
           : `${t('game.ia')} ${t(`diff.${difficulty}`)}`;
 
-  const p1Active = state.currentPlayer === 'P1' && !isGameOver(state);
-  const p2Active = state.currentPlayer === 'P2' && !isGameOver(state);
-  const flipped = (mode === 'pve' || mode === 'practice') && humanSide === 'P2';
+  const bannerTone: BannerTone = gameOver ? 'gold' : p1Active ? 'green' : 'red';
+  const threatSquares: Square[] = showThreats ? currentThreats.map((th) => th.to) : [];
 
-  const gameOver = isGameOver(state);
-
-  // "Tira o coco do meio": jogador da vez (humano ou IA) encurralado no meio
-  const cocoActive = !gameOver && isTrappedInMiddle(state);
-
-  const handleExit = () => {
-    if (!isGameOver(state) && mode !== 'cvc') {
-      forfeit(humanSide);
-    }
-    back();
-  };
-
-  const modeText =
-    mode === 'pvp'
-      ? t('mode.pvp')
-      : mode === 'pve'
-        ? t('game.vs_ai')
-        : mode === 'cvc'
-          ? t('mode.cvc')
-          : t('mode.practice');
-  const diffText = mode !== 'pvp' ? t(`diff.${difficulty}`) : null;
-  const bannerTone: 'green' | 'red' | 'gold' = gameOver ? 'gold' : p1Active ? 'green' : 'red';
+  const canUndo = moveCount > 0 && mode !== 'cvc';
+  const fanItems: readonly ActionFanItem[] = useMemo(
+    () => [
+      { icon: Undo2, label: t('game.undo'), tone: 'green', disabled: !canUndo || gameOver, onClick: undo },
+      { icon: Eye, label: showThreats ? t('game.hide') : t('game.threats'), tone: 'gold', onClick: toggleThreats },
+      { icon: RotateCcw, label: t('game.restart'), tone: 'green', onClick: restart },
+      { icon: Flag, label: t('game.resign'), tone: 'red', disabled: gameOver, onClick: () => setConfirmAction('resign') },
+      { icon: MessageCircle, label: t('settings.how_to_play'), tone: 'outline', onClick: () => navigate('how-to-play') },
+      { icon: LogOut, label: t('game.exit'), tone: 'outline', onClick: () => setConfirmAction('exit') },
+    ],
+    [t, canUndo, gameOver, showThreats, undo, toggleThreats, restart, navigate],
+  );
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-background overflow-hidden">
-      {/* Arena neon de fundo (SVG) */}
+    <div className="fixed inset-0 z-40 flex min-h-screen-safe flex-col overflow-hidden bg-background">
       <ArenaBackground />
 
-      {/* Cabeçalho da partida */}
-      <header className="relative z-10 px-4 pt-3 pb-1">
-        <div className="flex items-center justify-between gap-3">
+      <header className="relative z-30 px-2 pb-0.5 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={handleExit}
-            className="h-12 w-12 shrink-0 rounded-full border border-white/12 bg-black/55 text-white/90 backdrop-blur-sm transition hover:bg-black/75 active:scale-95"
-            aria-label="Voltar"
+            onClick={() => setConfirmAction('exit')}
+            className="h-11 w-11 shrink-0 rounded-full border border-white/12 bg-black/55 text-white/90 backdrop-blur-sm transition hover:bg-black/75 active:scale-95"
+            aria-label={t('nav.back')}
           >
-            <ChevronLeft className="mx-auto h-5 w-5" />
+            <ChevronLeft className="mx-auto h-[22px] w-[22px]" strokeWidth={2.4} />
           </button>
+
           <div className="min-w-0 flex-1 text-center">
-            <p className="truncate text-[13px] font-extrabold uppercase tracking-wide text-white">
-              {modeText}
-              {diffText && (
+            <p className="truncate text-[12.5px] font-extrabold uppercase tracking-[0.04em] text-white">
+              {modeLabel}
+              {mode !== 'pvp' ? (
                 <>
                   {' · '}
-                  <span className="text-p1 text-glow-p1">{diffText}</span>
+                  <span style={{ color: GREEN_SOFT, textShadow: `0 0 10px ${GREEN}` }}>{t(`diff.${difficulty}`)}</span>
                 </>
-              )}
+              ) : null}
             </p>
-            <p className="text-[12px] font-semibold text-white/85">
-              {t('game.match', { n: moveCount })}
-              {showThreats && ` • ${t('mode.tutorial')}`}
-            </p>
+            <div className="mt-0.5 flex items-center justify-center gap-2 text-[10.5px] text-white/70">
+              <span className="inline-flex items-center gap-1">
+                <Trophy className="h-3 w-3 text-white/70" />
+                <span className="font-display text-[12px] tabular-nums text-white">{moveCount}</span>
+                <span>{t('game.moves')}</span>
+              </span>
+              <span className="h-3 w-px bg-white/20" />
+              <span className="inline-flex items-center gap-1">
+                <History className="h-3 w-3" style={{ color: GOLD }} />
+                <span className="font-display text-[12px] tabular-nums" style={{ color: GOLD_SOFT }}>
+                  {state.history.length}
+                </span>
+                <span>{t('profile.history')}</span>
+              </span>
+              {showThreats ? (
+                <>
+                  <span className="h-3 w-px bg-white/20" />
+                  <span className="inline-flex items-center gap-1">
+                    <Eye className="h-3 w-3" style={{ color: RED_SOFT }} />
+                    <span className="font-display text-[12px] tabular-nums" style={{ color: RED_SOFT }}>
+                      {currentThreats.length}
+                    </span>
+                  </span>
+                </>
+              ) : null}
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => navigate('how-to-play')}
-            className="h-12 w-12 shrink-0 rounded-full border border-white/12 bg-black/55 text-white/90 backdrop-blur-sm transition hover:bg-black/75 active:scale-95"
-            aria-label="Como jogar"
-          >
-            <MessageCircle className="mx-auto h-[18px] w-[18px]" />
-          </button>
+
+          <div className="h-11 w-11 shrink-0" />
         </div>
       </header>
 
-      {/* Área principal */}
-      <div className="relative z-10 flex-1 overflow-y-auto scrollbar-custom px-4 pb-6">
-        {/* Jogadores + relógios + VS */}
-        <div className="mb-3 flex items-stretch gap-2 pt-1">
+      <div className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-4 scrollbar-custom sm:px-3">
+        <div className="mx-auto mb-5 flex w-full max-w-[900px] items-stretch gap-1.5 min-w-0">
           <PlayerCard
             label={p1Label}
-            active={p1Active}
-            time={p1Time}
-            showClock={hasClock}
-            isHuman={mode === 'pve' || mode === 'practice' ? humanSide === 'P1' : mode !== 'cvc'}
             isP1
+            active={p1Active}
+            timePerTurn={timePerTurn}
+            isHuman={mode === 'pvp' || (mode !== 'cvc' && humanSide === 'P1')}
+            gameOver={gameOver}
+            turnKey={turnKey}
+            onTimeout={handleP1Timeout}
+            reduceMotion={reduceMotion}
           />
-          <div className="flex shrink-0 items-center px-0.5">
+          <div className="flex shrink-0 items-center justify-center px-0">
             <span
-              className="font-display text-[26px] italic leading-none text-white"
-              style={{
-                textShadow:
-                  '0 0 14px rgba(45,255,120,0.85), 0 0 32px rgba(45,255,120,0.45)',
-              }}
+              className="font-display text-[18px] italic leading-none text-white sm:text-[22px]"
+              style={{ textShadow: '0 0 16px rgba(45,255,120,0.85)' }}
               aria-hidden
             >
               VS
@@ -255,37 +255,31 @@ export function GameScreen() {
           </div>
           <PlayerCard
             label={p2Label}
-            active={p2Active}
-            time={p2Time}
-            showClock={hasClock}
-            isHuman={mode === 'pve' || mode === 'practice' ? humanSide === 'P2' : mode !== 'cvc'}
             isP1={false}
+            active={p2Active}
+            timePerTurn={timePerTurn}
+            isHuman={mode === 'pvp' || (mode !== 'cvc' && humanSide === 'P2')}
+            gameOver={gameOver}
+            turnKey={turnKey}
+            onTimeout={handleP2Timeout}
+            reduceMotion={reduceMotion}
           />
         </div>
 
-        {/* Banner de estado */}
-        <StatusBanner tone={bannerTone}>
-          <AnimatePresence mode="wait">
-            <motion.p
-              key={state.status + moveCount}
-              initial={{ opacity: 0, y: -5 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 5 }}
-              className={cn(
-                'text-[13.5px] font-semibold',
-                p1Active && 'text-[#45ff95]',
-                p2Active && 'text-[#ff6b6b]',
-                gameOver && 'text-gold',
-                !p1Active && !p2Active && !gameOver && 'text-muted-foreground',
-              )}
-            >
-              {getStatusMessage(state, mode, humanSide, isAiThinking, showThreats, currentThreats, t)}
-            </motion.p>
-          </AnimatePresence>
-        </StatusBanner>
+        <div className="relative mx-auto w-full max-w-[900px]">
+          {isAiThinking ? (
+            <div className="absolute right-1.5 -top-6 z-[2] h-4 w-4 animate-spin rounded-full border-2 border-[rgba(245,180,38,0.25)] border-t-[#F5B426]" />
+          ) : null}
+          <StatusBanner
+            tone={bannerTone}
+            text={getStatusMessage(state, mode, humanSide, isAiThinking, showThreats, currentThreats, t)}
+            moveCount={moveCount}
+            reduceMotion={reduceMotion}
+          />
+        </div>
 
-        {/* Tabuleiro */}
-        <div className="mb-4 flex justify-center px-1">
+        <div className="relative mb-2 mt-4 flex justify-center px-1">
+          <BoardPedestal widthClass="max-w-[360px] lg:max-w-[520px]" color={GREEN} reduceMotion={reduceMotion} />
           <Board
             board={state.board}
             selectedSquare={selectedSquare}
@@ -293,512 +287,299 @@ export function GameScreen() {
             lastMove={lastMove}
             winningLine={winningLine}
             threatSquares={threatSquares}
-            onSquareClick={handleSquareClick}
+            onSquareClick={onSquareClick}
             flipped={flipped}
-            disabled={mode === 'cvc' || ((mode === 'pve' || mode === 'practice') && state.currentPlayer !== humanSide)}
+            disabled={isBoardDisabled}
             size="md"
           />
         </div>
-
-        {/* Contadores */}
-        <div className="mb-4 flex flex-wrap justify-center gap-3">
-          <StatChip
-            icon={<Trophy className="h-4 w-4 text-white/80" />}
-            value={moveCount}
-            label={t('game.moves')}
-          />
-          <StatChip
-            icon={<Trophy className="h-4 w-4 text-gold" />}
-            value={state.history.length}
-            label={t('profile.history')}
-          />
-          {showThreats && (
-            <StatChip
-              icon={<Eye className={cn('h-4 w-4', currentThreats.length > 0 ? 'text-p2' : 'text-white/60')} />}
-              value={currentThreats.length}
-              label={t('game.threats')}
-            />
-          )}
-        </div>
-
-        {/* Ações */}
-        <div className="mx-auto mb-2.5 grid max-w-[540px] grid-cols-3 gap-2.5">
-          <NeonButton
-            tone="green"
-            onClick={undo}
-            disabled={moveCount === 0 || mode === 'cvc' || gameOver}
-            className="px-2 text-[12.5px]"
-          >
-            <Undo2 className="h-4 w-4 shrink-0" />
-            {t('game.undo')}
-          </NeonButton>
-          <NeonButton tone="gold" onClick={toggleThreats} className="px-2 text-[12.5px]">
-            <Eye className="h-4 w-4 shrink-0" />
-            {showThreats ? t('game.hide') : t('game.threats')}
-          </NeonButton>
-          <NeonButton tone="green" onClick={restart} className="px-2 text-[12.5px]">
-            <RotateCcw className="h-4 w-4 shrink-0" />
-            {t('game.restart')}
-          </NeonButton>
-        </div>
-
-        <div className="mx-auto grid max-w-[540px] grid-cols-[1.45fr_1fr] gap-2.5">
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <NeonButton tone="red" disabled={gameOver} className="font-extrabold">
-                <Flag className="h-4 w-4 shrink-0" />
-                {t('game.resign')}
-              </NeonButton>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{t('game.resign.confirm')}</AlertDialogTitle>
-                <AlertDialogDescription>{t('game.resign.desc')}</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => {
-                    resign();
-                  }}
-                  className="bg-p2 text-white hover:bg-p2/90"
-                >
-                  {t('common.yes_resign')}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <NeonButton tone="green">
-                <LogOut className="h-4 w-4 shrink-0" />
-                {t('game.exit')}
-              </NeonButton>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{t('game.exit.confirm')}</AlertDialogTitle>
-                <AlertDialogDescription>{t('game.exit.desc')}</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{t('common.continue')}</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => {
-                    if (!gameOver) resign();
-                    back();
-                  }}
-                  className="bg-p2 text-white hover:bg-p2/90"
-                >
-                  {t('game.exit')}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
       </div>
 
-      {/* "Tira o coco do meio" — pop-ups animados */}
-      <CocoDoMeioPopup active={cocoActive} moveCount={state.moveCount} />
+      <ActionFan items={fanItems} placement="header" topInset={8} reduceMotion={reduceMotion} />
 
-      {/* Overlay de fim de jogo */}
+      <CocoDoMeioPopup active={!gameOver && isTrappedInMiddle(state)} moveCount={state.moveCount} />
+
       <AnimatePresence>
-        {gameOver && (
-          <GameOverOverlay
+        {gameOver ? (
+          <FinalOverlay
             winner={winner}
             mode={mode}
             humanSide={humanSide}
-            board={state.board}
+            difficulty={difficulty}
+            state={state}
             winningLine={winningLine}
             lastMove={lastMove}
+            moveCount={moveCount}
+            startTime={startTime}
+            lastResult={lastResult}
             onRestart={restart}
             onExit={back}
             reduceMotion={reduceMotion}
+            t={t}
           />
-        )}
+        ) : null}
       </AnimatePresence>
-    </div>
-  );
-}
 
-/* ============================================================
-   BANNER DE ESTADO — painel hexagonal com borda neon
-   ============================================================ */
-const BANNER_CLIP =
-  'polygon(16px 0%, calc(100% - 16px) 0%, 100% 50%, calc(100% - 16px) 100%, 16px 100%, 0% 50%)';
-
-const BANNER_TONES: Record<'green' | 'red' | 'gold', { edge: string; glow: string }> = {
-  green: {
-    edge: 'linear-gradient(90deg, rgba(45,255,120,0.12) 0%, rgba(45,255,120,0.95) 50%, rgba(45,255,120,0.12) 100%)',
-    glow: '0 0 18px rgba(45,255,120,0.4)',
-  },
-  red: {
-    edge: 'linear-gradient(90deg, rgba(255,59,59,0.12) 0%, rgba(255,59,59,0.95) 50%, rgba(255,59,59,0.12) 100%)',
-    glow: '0 0 18px rgba(255,59,59,0.4)',
-  },
-  gold: {
-    edge: 'linear-gradient(90deg, rgba(245,180,38,0.12) 0%, rgba(245,180,38,0.95) 50%, rgba(245,180,38,0.12) 100%)',
-    glow: '0 0 18px rgba(245,180,38,0.4)',
-  },
-};
-
-function StatusBanner({ tone, children }: { tone: 'green' | 'red' | 'gold'; children: ReactNode }) {
-  const t = BANNER_TONES[tone];
-  return (
-    <div
-      className="relative mx-auto mb-4 w-full max-w-[440px]"
-      style={{ filter: `drop-shadow(${t.glow})` }}
-    >
-      <div
-        aria-hidden
-        className="absolute inset-0"
-        style={{ clipPath: BANNER_CLIP, background: t.edge }}
-      />
-      <div
-        aria-hidden
-        className="absolute inset-[2px]"
-        style={{
-          clipPath: BANNER_CLIP,
-          background: 'linear-gradient(180deg, rgba(5,12,9,0.97), rgba(2,6,4,0.97))',
-        }}
-      />
-      <div className="relative px-8 py-2 text-center">{children}</div>
-    </div>
-  );
-}
-
-/* ============================================================
-   CHIP DE ESTATÍSTICA
-   ============================================================ */
-function StatChip({ icon, value, label }: { icon: ReactNode; value: number; label: string }) {
-  return (
-    <div className="min-w-[118px] rounded-2xl border border-white/15 bg-black/55 px-5 py-1.5 text-center backdrop-blur-sm">
-      <div className="flex items-center justify-center gap-2">
-        {icon}
-        <span className="font-display text-[26px] leading-none text-white tabular-nums">
-          {value}
-        </span>
-      </div>
-      <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-white/70">
-        {label}
-      </p>
-    </div>
-  );
-}
-
-/* ============================================================
-   BOTÃO NEON (transparente, borda com glow)
-   ============================================================ */
-type NeonTone = 'green' | 'gold' | 'red';
-
-const NEON_TONES: Record<NeonTone, string> = {
-  green:
-    'border-[#2dff7e]/85 bg-[#060d09]/85 backdrop-blur-sm text-white shadow-[0_0_14px_rgba(45,255,120,0.4),inset_0_0_12px_rgba(45,255,120,0.12)] hover:shadow-[0_0_20px_rgba(45,255,120,0.6),inset_0_0_14px_rgba(45,255,120,0.18)]',
-  gold:
-    'border-[#f5b426]/85 bg-[#060d09]/85 backdrop-blur-sm text-white shadow-[0_0_14px_rgba(245,180,38,0.4),inset_0_0_12px_rgba(245,180,38,0.12)] hover:shadow-[0_0_20px_rgba(245,180,38,0.6),inset_0_0_14px_rgba(245,180,38,0.18)]',
-  red:
-    'border-[#ff8080]/60 bg-gradient-to-b from-[#ff4b4b] to-[#cf1414] text-white shadow-[0_8px_20px_rgba(255,60,60,0.45)] hover:from-[#ff5f5f] hover:to-[#dd1b1b]',
-};
-
-const NeonButton = forwardRef<HTMLButtonElement, { tone?: NeonTone } & ComponentProps<'button'>>(
-  function NeonButton({ tone = 'green', className, onClick, children, ...props }, ref) {
-    return (
-      <button
-        {...props}
-        ref={ref}
-        type="button"
-        className={cn(
-          'flex h-11 items-center justify-center gap-1.5 rounded-full border-2 px-3',
-          'text-[13px] font-bold transition-all duration-200',
-          'active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40',
-          NEON_TONES[tone],
-          className,
-        )}
-        onClick={(e) => {
-          if (!props.disabled) playSound('click');
-          onClick?.(e);
-        }}
-      >
-        {children}
-      </button>
-    );
-  },
-);
-
-/* ============================================================
-   CARD DE JOGADOR — avatar robot SVG + relógio + estado
-   ============================================================ */
-function PlayerCard({
-  label,
-  active,
-  time,
-  showClock,
-  isHuman,
-  isP1,
-}: {
-  label: string;
-  active: boolean;
-  time: number;
-  showClock: boolean;
-  isHuman: boolean;
-  isP1: boolean;
-}) {
-  const lowTime = time <= 10;
-  const timeStr = `${String(Math.floor(time / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`;
-
-  return (
-    <div
-      className={cn(
-        'relative flex min-w-0 flex-1 items-center gap-2.5 rounded-[20px] border-2 px-2.5 py-2 transition-all duration-300',
-        active
-          ? isP1
-            ? 'border-[#2dff7e] bg-[#05150c]/85 shadow-[0_0_20px_rgba(45,255,120,0.4),inset_0_0_20px_rgba(45,255,120,0.1)]'
-            : 'border-[#ff3b3b] bg-[#170607]/85 shadow-[0_0_20px_rgba(255,59,59,0.38),inset_0_0_20px_rgba(255,59,59,0.1)]'
-          : 'border-white/12 bg-black/55 backdrop-blur-sm',
-      )}
-    >
-      {/* Avatar robot */}
-      <div
-        className={cn(
-          'relative h-11 w-11 shrink-0 overflow-hidden rounded-full border-2 bg-[#0a120e]',
-          isP1
-            ? 'border-[#2dff7e] shadow-[0_0_12px_rgba(45,255,120,0.55)]'
-            : 'border-[#ff3b3b] shadow-[0_0_12px_rgba(255,59,59,0.5)]',
-        )}
-      >
-        <RobotAvatar variant={isHuman ? 'human' : 'ai'} />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <p className="truncate pr-3 text-[15px] font-bold leading-tight text-white">{label}</p>
-        <div className="mt-1 flex items-center gap-1.5">
-          <Clock
-            className={cn(
-              'h-3.5 w-3.5 shrink-0',
-              lowTime && active ? 'text-[#ff5a5a]' : 'text-white/55',
-            )}
-          />
-          <span
-            className={cn(
-              'font-display text-lg leading-none tabular-nums',
-              lowTime && active
-                ? 'text-[#ff5a5a]'
-                : active
-                  ? isP1
-                    ? 'text-[#45ff95]'
-                    : 'text-[#ff6b6b]'
-                  : 'text-white/85',
-            )}
-          >
-            {showClock ? timeStr : '—:—'}
-          </span>
-          {active && (
-            <span
-              className={cn(
-                'ml-auto shrink-0 text-[9.5px] font-extrabold uppercase tracking-wider',
-                isP1 ? 'text-[#45ff95]' : 'text-[#ff6b6b]',
-              )}
+      <AlertDialog open={confirmAction !== null} onOpenChange={(open) => !open && setConfirmAction(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{isExitConfirm ? t('game.exit.confirm') : t('game.resign.confirm')}</AlertDialogTitle>
+            <AlertDialogDescription>{isExitConfirm ? t('game.exit.desc') : t('game.resign.desc')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{isExitConfirm ? t('common.continue') : t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={runConfirmAction}
+              className={cn(isExitConfirm ? '' : 'bg-p2 text-white hover:bg-p2/90')}
             >
-              {isHuman ? 'Sua vez' : 'A pensar…'}
-            </span>
-          )}
-          {!active && !showClock && (
-            <span className="ml-auto shrink-0 text-[9.5px] font-medium text-white/45">
-              Sem relógio
-            </span>
-          )}
-        </div>
-      </div>
-
-      {active && (
-        <span
-          aria-hidden
-          className={cn(
-            'absolute right-2.5 top-2.5 h-2.5 w-2.5 animate-pulse-glow rounded-full',
-            isP1 ? 'bg-[#2dff7e]' : 'bg-[#ff3b3b]',
-          )}
-          style={{
-            boxShadow: isP1 ? '0 0 8px #2dff7e' : '0 0 8px #ff3b3b',
-          }}
-        />
-      )}
+              {isExitConfirm ? t('game.exit') : t('common.yes_resign')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
-
-function GameOverOverlay({
-  winner,
-  mode,
-  humanSide,
-  board,
-  winningLine,
-  lastMove,
-  onRestart,
-  onExit,
-  reduceMotion,
+function ClockSlot({
+  timePerTurn,
+  active,
+  isHuman,
+  gameOver,
+  turnKey,
+  onTimeout,
+  accentSoft,
 }: {
-  winner: 'P1' | 'P2' | null;
-  mode: 'pvp' | 'pve' | 'cvc' | 'practice';
-  humanSide: 'P1' | 'P2';
-  board: readonly Cell[];
-  winningLine: readonly number[] | null;
-  lastMove: Move | null;
-  onRestart: () => void;
-  onExit: () => void;
-  reduceMotion: boolean;
+  timePerTurn: number;
+  active: boolean;
+  isHuman: boolean;
+  gameOver: boolean;
+  turnKey: string;
+  onTimeout: () => void;
+  accentSoft: string;
 }) {
   const { t } = useI18n();
-  const isDraw = winner === null;
-  const humanWon = (mode === 'pve' || mode === 'practice') && winner === humanSide;
-  const humanLost = (mode === 'pve' || mode === 'practice') && winner && winner !== humanSide;
+  const hasClock = timePerTurn > 0;
+  const [remaining, setRemaining] = useState(hasClock ? timePerTurn : 0);
+  const [prevTurnKey, setPrevTurnKey] = useState<string | null>(active ? turnKey : null);
+  const firedTurnKey = useRef<string | null>(null);
+  const lastCountdownKey = useRef<string | null>(null);
 
-  // Vitória/derrota com linha vencedora (vitória "natural"). Quando `winningLine`
-  // é nulo, a partida terminou por desistência, tempo esgotado ou desistência.
-  const naturalWin = winner !== null && winningLine !== null && winningLine.length === 3;
+  if (active && turnKey !== prevTurnKey) {
+    setPrevTurnKey(turnKey);
+    setRemaining(hasClock ? timePerTurn : 0);
+  }
 
-  const title = isDraw
-    ? t('game.draw')
-    : mode === 'pve' || mode === 'practice'
-      ? humanWon
-        ? t('game.victory')
-        : t('game.defeat')
-      : mode === 'cvc'
-        ? t('game.ai_won', { n: winner === 'P1' ? 1 : 2 })
-        : t('game.player_won', { n: winner === 'P1' ? 1 : 2 });
+  useEffect(() => {
+    firedTurnKey.current = null;
+    lastCountdownKey.current = null;
+  }, [turnKey]);
 
-  const subtitle = isDraw
-    ? t('game.draw.desc')
-    : naturalWin
-      ? mode === 'pve' || mode === 'practice'
-        ? humanWon
-          ? t('game.win.human')
-          : t('game.win.ai')
-        : t('game.win.line')
-      : t('game.end.no_winner');
+  useEffect(() => {
+    if (!hasClock || !active || gameOver) return;
+    const interval = setInterval(() => setRemaining((v) => Math.max(0, v - 1)), 1000);
+    return () => clearInterval(interval);
+  }, [active, gameOver, hasClock]);
 
-  const ResultIcon = isDraw ? Handshake : humanWon ? Trophy : humanLost ? Frown : Trophy;
-  const color = isDraw
-    ? 'text-muted-foreground'
-    : humanWon || ((mode !== 'pve' && mode !== 'practice') && winner)
-      ? 'text-gold'
-      : 'text-p2';
+  useEffect(() => {
+    if (!hasClock || !active || gameOver || !isHuman || remaining > 5 || remaining <= 0) return;
+    const key = `${turnKey}:${remaining}`;
+    if (lastCountdownKey.current === key) return;
+    lastCountdownKey.current = key;
+    playSound('countdown');
+  }, [remaining, active, gameOver, isHuman, hasClock, turnKey]);
 
+  useEffect(() => {
+    if (!hasClock || !active || gameOver || !isHuman || remaining !== 0) return;
+    if (firedTurnKey.current === turnKey) return;
+    firedTurnKey.current = turnKey;
+    onTimeout();
+  }, [remaining, active, gameOver, isHuman, hasClock, onTimeout, turnKey]);
+
+  const lowTime = remaining <= 10;
+  return (
+    <div className="mt-1 flex items-center gap-1">
+      <Clock className="h-3 w-3 shrink-0" style={{ color: lowTime && active ? RED_SOFT : 'rgba(255,255,255,0.55)' }} strokeWidth={2.2} />
+      <span
+        className="font-display text-[15px] leading-[17px] tabular-nums"
+        style={{ color: lowTime && active ? RED_SOFT : active ? accentSoft : 'rgba(255,255,255,0.85)' }}
+      >
+        {hasClock ? formatClock(remaining) : '—:—'}
+      </span>
+      {active ? (
+        <span
+          className="ml-auto truncate text-[9.5px] font-bold uppercase"
+          style={{ color: accentSoft }}
+        >
+          {isHuman ? t('game.your_move') : t('game.thinking')}
+        </span>
+      ) : !hasClock ? (
+        <span className="ml-auto truncate text-[9.5px] text-white/45">{t('game.no_clock')}</span>
+      ) : null}
+    </div>
+  );
+}
+
+
+
+function PlayerCard({
+  label,
+  isP1,
+  active,
+  timePerTurn,
+  isHuman,
+  gameOver,
+  turnKey,
+  onTimeout,
+  reduceMotion,
+}: {
+  label: string;
+  isP1: boolean;
+  active: boolean;
+  timePerTurn: number;
+  isHuman: boolean;
+  gameOver: boolean;
+  turnKey: string;
+  onTimeout: () => void;
+  reduceMotion: boolean;
+}) {
+  const accent = isP1 ? GREEN : RED;
+  const accentSoft = isP1 ? GREEN_SOFT : RED_SOFT;
   return (
     <motion.div
-      initial={reduceMotion ? undefined : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="absolute inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-background/95 backdrop-blur-sm p-4"
+      className="relative min-w-0 flex-1 rounded-2xl border p-1.5"
+      animate={
+        active && !reduceMotion
+          ? { boxShadow: [`0 0 10px ${accent}59`, `0 0 18px ${accent}99`, `0 0 10px ${accent}59`] }
+          : { boxShadow: active ? `0 0 14px ${accent}88` : '0 0 0 rgba(0,0,0,0)' }
+      }
+      transition={active && !reduceMotion ? { duration: 2.8, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.2 }}
+      style={{
+        borderColor: active ? accent : 'rgba(255,255,255,0.12)',
+        backgroundColor: active ? (isP1 ? 'rgba(5,21,12,0.92)' : 'rgba(23,6,7,0.92)') : 'rgba(0,0,0,0.55)',
+      }}
     >
-      {/* Confetti apenas em vitória humana e sem reduceMotion */}
-      {humanWon && !reduceMotion && <Confetti count={50} />}
-      {/* Raios de vitória */}
-      {!isDraw && !reduceMotion && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden>
-          <div
-            className="w-96 h-96 rounded-full animate-victory-rays"
-            style={{
-              background: `conic-gradient(from 0deg, transparent, ${humanWon ? 'var(--p1)' : 'var(--p2)'} 20%, transparent 25%, ${humanWon ? 'var(--p1)' : 'var(--p2)'} 45%, transparent 50%, ${humanWon ? 'var(--p1)' : 'var(--p2)'} 70%, transparent 75%, ${humanWon ? 'var(--p1)' : 'var(--p2)'} 95%, transparent)`,
-              opacity: 0.15,
-            }}
-          />
+      <div className="flex items-center gap-1.5">
+        <div
+          className="flex h-[26px] w-[26px] shrink-0 items-center justify-center overflow-hidden rounded-full border bg-[#0a120e]"
+          style={{
+            borderColor: accent,
+            boxShadow: `0 0 10px ${accent}a6`,
+          }}
+        >
+          <RobotAvatar variant={isHuman ? 'human' : 'ai'} className="h-6 w-6" />
         </div>
-      )}
-      <motion.div
-        initial={reduceMotion ? undefined : { scale: 0.8, y: 20 }}
-        animate={{ scale: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-        className="w-full max-w-[420px] relative z-10 my-auto"
-      >
-        <GameCard className="p-5 text-center" glow={isDraw || humanLost ? null : 'gold'}>
-          <motion.div
-            initial={reduceMotion ? undefined : { scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 15, delay: 0.1 }}
-            className="flex items-center gap-3 mb-3 text-left"
-          >
-            <div
-              className={cn(
-                'w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center',
-                isDraw
-                  ? 'bg-surface-2 text-muted-foreground'
-                  : humanLost
-                    ? 'bg-p2/15 text-p2'
-                    : 'bg-gold/15 text-gold',
-              )}
-            >
-              <ResultIcon className="w-7 h-7" />
-            </div>
-            <div className="min-w-0">
-              <h2
-                className={cn(
-                  'font-display text-3xl leading-none tracking-wide',
-                  color,
-                  humanWon && 'text-glow-gold',
-                )}
-              >
-                {title}
-              </h2>
-              <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
-            </div>
-          </motion.div>
+        <span className="min-w-0 flex-1 truncate pr-1 text-[12px] font-bold text-white">{label}</span>
+        {active ? (
+          <span
+            className={cn('absolute right-2 top-2 h-2.5 w-2.5 rounded-full', !reduceMotion && 'animate-pulse-glow')}
+            style={{ backgroundColor: accent, boxShadow: `0 0 8px ${accent}` }}
+            aria-hidden
+          />
+        ) : null}
+      </div>
 
-          {/* Tabuleiro REAL da posição final — o mesmo que se jogou */}
-          <div className="rounded-xl border border-border/60 bg-surface-2/60 p-3">
-            <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">
-              {winner && winningLine && winningLine.length === 3
-                ? t('game.end.board_win')
-                : t('game.end.board_final')}
-            </p>
-            <div className="flex justify-center">
-              <Board
-                board={board}
-                selectedSquare={null}
-                validTargets={[]}
-                lastMove={lastMove}
-                winningLine={winningLine}
-                threatSquares={[]}
-                onSquareClick={() => undefined}
-                disabled
-                size="sm"
-              />
-            </div>
-          </div>
-
-          <div className="mt-3 mb-4 text-xs text-muted-foreground space-y-0.5">
-            {winner && winningLine && winningLine.length === 3 ? (
-              <p>
-                {t('game.end.won_by')}{' '}
-                <span className="text-foreground font-medium">{describeLine(winningLine, t)}</span>
-                {lastMove && (
-                  <span className="block mt-0.5">
-                    {t('game.end.final_move', { from: lastMove.from, to: lastMove.to })}
-                  </span>
-                )}
-              </p>
-            ) : (
-              <p>
-                {lastMove
-                  ? `${t('game.end.last_move', { from: lastMove.from, to: lastMove.to })} `
-                  : ''}
-                {isDraw ? t('game.end.no_line_draw') : t('game.end.no_line')}
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <GameButton variant="p1" className="w-full h-12" onClick={onRestart}>
-              <RotateCcw className="w-4 h-4 mr-2" />
-              {t('game.play_again')}
-            </GameButton>
-            <GameButton variant="outline" className="w-full h-12" onClick={onExit}>
-              <LogOut className="w-4 h-4 mr-2" />
-              {t('game.exit')}
-            </GameButton>
-          </div>
-        </GameCard>
-      </motion.div>
+      <ClockSlot
+        timePerTurn={timePerTurn}
+        active={active}
+        isHuman={isHuman}
+        gameOver={gameOver}
+        turnKey={turnKey}
+        onTimeout={onTimeout}
+        accentSoft={accentSoft}
+      />
     </motion.div>
+  );
+}
+
+/* memo removed */
+
+function StatusBanner({
+  tone,
+  text,
+  moveCount,
+  reduceMotion,
+}: {
+  tone: BannerTone;
+  text: string;
+  moveCount: number;
+  reduceMotion: boolean;
+}) {
+  const w = 360;
+  const h = 28;
+  const c = BANNER_TONE[tone];
+  const outer = `M16 0 L${w - 16} 0 L${w} ${h / 2} L${w - 16} ${h} L16 ${h} L0 ${h / 2} Z`;
+  const inner = `M18 2 L${w - 18} 2 L${w - 2} ${h / 2} L${w - 18} ${h - 2} L18 ${h - 2} L2 ${h / 2} Z`;
+  return (
+    <div className="mb-1.5 mt-2 flex justify-center">
+      <div className="relative" style={{ width: w, height: h }}>
+        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
+          <defs>
+            <linearGradient id="tira-banner-edge-web" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor={c.from} />
+              <stop offset="0.5" stopColor={c.to} />
+              <stop offset="1" stopColor={c.from} />
+            </linearGradient>
+          </defs>
+          <path d={outer} fill="url(#tira-banner-edge-web)" />
+          <path d={inner} fill="#050c09" />
+        </svg>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`${text}:${moveCount}:${tone}`}
+            initial={reduceMotion ? false : { opacity: 0, y: -6, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6 }}
+            transition={{ duration: reduceMotion ? 0 : 0.22 }}
+            className="absolute inset-x-8 top-0 flex h-full items-center justify-center"
+          >
+            <p
+              className="truncate text-center text-[13.5px] font-semibold"
+              style={{ color: c.text, textShadow: `0 0 10px ${c.glow}` }}
+            >
+              {text}
+            </p>
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+/* memo removed */
+
+function BoardPedestal({
+  widthClass,
+  color,
+  reduceMotion,
+}: {
+  widthClass: string;
+  color: string;
+  reduceMotion: boolean;
+}) {
+  const rawId = useId();
+  const uid = rawId.replace(/:/g, '');
+  return (
+    <div className={cn('pointer-events-none absolute inset-x-0 top-0 flex justify-center', widthClass)} aria-hidden>
+      <div className="relative w-full" style={{ aspectRatio: '1520 / 1034' }}>
+        <motion.div
+          className="absolute -inset-x-[9%] top-[8%] h-[95%]"
+          animate={reduceMotion ? { opacity: 0.55 } : { opacity: [0.32, 0.62, 0.32] }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <svg width="100%" height="100%" viewBox="0 0 400 240" preserveAspectRatio="none">
+            <defs>
+              <radialGradient id={`${uid}-pedestal`} cx="0.5" cy="0.5" r="0.5">
+                <stop offset="0" stopColor={color} stopOpacity="0.85" />
+                <stop offset="0.55" stopColor={color} stopOpacity="0.22" />
+                <stop offset="1" stopColor={color} stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <ellipse cx="200" cy="126" rx="196" ry="106" fill={`url(#${uid}-pedestal)`} />
+            <path d="M28 192 L372 192" stroke={color} strokeWidth="2" strokeOpacity="0.5" />
+          </svg>
+        </motion.div>
+      </div>
+    </div>
   );
 }
 
@@ -818,6 +599,136 @@ function describeLine(line: readonly number[], t: Translator): string {
   return t(LINE_LABEL_KEYS[key] ?? 'game.line.other');
 }
 
+const DIFFICULTY_KEY: Record<string, I18nKey> = {
+  easy: 'diff.easy',
+  medium: 'diff.medium',
+  hard: 'diff.hard',
+  perfect: 'diff.perfect',
+};
+
+function formatDuration(startTime: number): string {
+  if (!startTime) return '0s';
+  const sec = Math.max(0, Math.round((Date.now() - startTime) / 1000));
+  if (sec < 60) return `${sec}s`;
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+function FinalOverlay({
+  winner,
+  mode,
+  humanSide,
+  difficulty,
+  state,
+  winningLine,
+  lastMove,
+  moveCount,
+  startTime,
+  lastResult,
+  onRestart,
+  onExit,
+  reduceMotion,
+  t,
+}: {
+  winner: 'P1' | 'P2' | null;
+  mode: 'pvp' | 'pve' | 'cvc' | 'practice';
+  humanSide: 'P1' | 'P2';
+  difficulty: string;
+  state: { board: readonly (null | 'P1' | 'P2')[] };
+  winningLine: readonly number[] | null;
+  lastMove: Move | null;
+  moveCount: number;
+  startTime: number;
+  lastResult: { deltas: { xp: number; elo: number; coins: number }; leveledUp: boolean; unlockedAchievements: { icon: string; title: string }[] } | null;
+  onRestart: () => void;
+  onExit: () => void;
+  reduceMotion: boolean;
+  t: Translator;
+}) {
+  const isDraw = winner === null;
+  const humanWon = (mode === 'pve' || mode === 'practice') && winner === humanSide;
+  const humanLost = (mode === 'pve' || mode === 'practice') && winner !== null && winner !== humanSide;
+  const variant: EndVariant = isDraw ? 'draw' : humanLost ? 'loss' : 'win';
+
+  const title = isDraw
+    ? t('game.draw')
+    : mode === 'pve' || mode === 'practice'
+      ? humanWon
+        ? t('game.victory')
+        : t('game.defeat')
+      : mode === 'cvc'
+        ? t('game.ai_won', { n: winner === 'P1' ? 1 : 2 })
+        : t('game.player_won', { n: winner === 'P1' ? 1 : 2 });
+
+  const subtitle = isDraw
+    ? t('game.draw.desc')
+    : winner !== null && winningLine !== null && winningLine.length === 3
+      ? mode === 'pve' || mode === 'practice'
+        ? humanWon
+          ? t('game.win.human')
+          : t('game.win.ai')
+        : t('game.win.line')
+      : t('game.end.no_winner');
+
+  const stats: EndStat[] = [
+    { label: t('game.end.stat.moves'), value: String(moveCount) },
+    { label: t('game.end.stat.duration'), value: formatDuration(startTime) },
+  ];
+  if (mode === 'pve') {
+    stats.push({ label: t('game.end.stat.difficulty'), value: t(DIFFICULTY_KEY[difficulty] ?? 'diff.medium') });
+  }
+
+  const rewards: EndReward[] | undefined = lastResult
+    ? [
+        { kind: 'xp', label: t('game.end.reward.xp'), amount: lastResult.deltas.xp },
+        { kind: 'elo', label: t('game.end.reward.elo'), amount: lastResult.deltas.elo },
+        { kind: 'coins', label: t('game.end.reward.coins'), amount: lastResult.deltas.coins },
+      ]
+    : undefined;
+
+  const firstAchievement = lastResult?.unlockedAchievements[0];
+  const note =
+    winner && winningLine && winningLine.length === 3
+      ? [t('game.end.won_by'), describeLine(winningLine, t)].join(' ')
+      : lastMove
+        ? t('game.end.last_move', { from: lastMove.from, to: lastMove.to })
+        : isDraw
+          ? t('game.end.no_line_draw')
+          : t('game.end.no_line');
+
+  return (
+    <GameOverOverlay
+      variant={variant}
+      title={title}
+      subtitle={subtitle}
+      stats={stats}
+      rewards={rewards}
+      levelUp={lastResult?.leveledUp}
+      achievement={firstAchievement ? { icon: firstAchievement.icon, title: firstAchievement.title } : undefined}
+      boardLabel={winner && winningLine && winningLine.length === 3 ? t('game.end.board_win') : t('game.end.board_final')}
+      board={
+        <Board
+          board={state.board}
+          selectedSquare={null}
+          validTargets={[]}
+          lastMove={lastMove}
+          winningLine={winningLine}
+          threatSquares={[]}
+          onSquareClick={() => undefined}
+          disabled
+          size="sm"
+        />
+      }
+      note={note}
+      actions={[
+        { label: t('game.play_again'), onClick: onRestart, tone: 'primary' },
+        { label: t('game.exit'), onClick: onExit, tone: 'outline' },
+      ]}
+      reduceMotion={reduceMotion}
+      confetti
+    />
+  );
+}
+
 function getStatusMessage(
   state: { status: string; currentPlayer: 'P1' | 'P2'; winner: 'P1' | 'P2' | null },
   mode: 'pvp' | 'pve' | 'cvc' | 'practice',
@@ -828,16 +739,14 @@ function getStatusMessage(
   t: Translator,
 ): string {
   if (state.status === 'WIN_P1' || state.status === 'WIN_P2') {
-    if (mode === 'pve' || mode === 'practice') {
-      return state.winner === humanSide ? t('game.win_status') : t('game.lose_status');
-    }
-    if (mode === 'cvc') return t('game.ai_won', { n: state.winner === 'P1' ? 1 : 2 });
-    return t('game.player_won', { n: state.winner === 'P1' ? 1 : 2 });
+    if (mode === 'pvp') return t('game.player_won', { n: state.winner === 'P1' ? 1 : 2 });
+    if (mode === 'cvc') return t('result.win');
+    return state.winner === humanSide ? t('game.win_status') : t('game.lose_status');
   }
   if (state.status === 'DRAW') return t('game.draw');
-  if (mode === 'cvc') return isAiThinking ? t('game.ai_thinking') : `${t('game.ia')} vs ${t('game.ia')}`;
+  if (mode === 'cvc') return isAiThinking ? t('game.ai_thinking') : 'IA vs IA';
   if (isAiThinking) return t('game.ai_thinking');
-  const isHumanTurn = mode === 'pve' || mode === 'practice' ? state.currentPlayer === humanSide : true;
+  const isHumanTurn = mode === 'pvp' || state.currentPlayer === humanSide;
   if (isHumanTurn) {
     if (showThreats && currentThreats.length > 0) return t('game.threat_warning');
     return t('game.your_turn');

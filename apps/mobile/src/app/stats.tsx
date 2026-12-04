@@ -15,6 +15,8 @@ import Svg, {
 } from 'react-native-svg';
 import { GameButton, GameCard, SectionTitle } from '@/components/game/ui';
 import { TiraScreen, alpha } from '@/components/tira';
+import { useT } from '@/lib/i18n/hook';
+import type { I18nKey } from '@/lib/i18n';
 import { useProfile, type MatchRecord } from '@/store/profile';
 import { colors, radii, spacing, typography } from '@/theme';
 
@@ -40,8 +42,9 @@ const HEAT_LOW = '#1F5C3A';
 const HEAT_MID = '#2E8B57';
 
 export default function StatsScreen() {
+  const { t, lang } = useT();
   const profile = useProfile();
-  const stats = useMemo(() => computeStats(profile.matches), [profile.matches]);
+  const stats = useMemo(() => computeStats(profile.matches, lang), [profile.matches, lang]);
 
   if (profile.matches.length === 0) {
     return (
@@ -59,7 +62,7 @@ export default function StatsScreen() {
               marginBottom: spacing[2],
             }}
           >
-            Sem dados ainda
+            {t('stats.empty_title')}
           </Text>
           <Text
             style={{
@@ -70,10 +73,10 @@ export default function StatsScreen() {
               marginBottom: spacing[4],
             }}
           >
-            Joga algumas partidas para veres as tuas estatísticas e gráficos de progresso.
+            {t('stats.empty_body')}
           </Text>
           <GameButton variant="p1" onPress={() => router.push('/offline')}>
-            Jogar agora
+            {t('profile.play_now')}
           </GameButton>
         </GameCard>
       </TiraScreen>
@@ -97,18 +100,20 @@ export default function StatsScreen() {
             <Trophy size={28} color={colors.gold} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={TINY_UPPER}>Resumo total</Text>
-            <Text style={DISPLAY_2XL}>{profile.totalMatches} partidas</Text>
+            <Text style={TINY_UPPER}>{t('stats.summary')}</Text>
+            <Text style={DISPLAY_2XL}>
+              {t('stats.matches_count', { n: profile.totalMatches })}
+            </Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={TINY_UPPER}>Taxa vitória</Text>
+            <Text style={TINY_UPPER}>{t('stats.win_rate')}</Text>
             <Text style={[DISPLAY_2XL, { color: colors.p1 }]}>{stats.winRate}%</Text>
           </View>
         </View>
       </GameCard>
 
       <GameCard style={{ padding: spacing[4] }}>
-        <SectionTitle title="Progresso de XP" />
+        <SectionTitle title={t('stats.xp_progress')} />
         <XpChart data={stats.xpCurve} />
         <View
           style={{
@@ -117,16 +122,16 @@ export default function StatsScreen() {
             marginTop: spacing[2],
           }}
         >
-          <Text style={TINY}>Início</Text>
+          <Text style={TINY}>{t('stats.start')}</Text>
           <Text style={[TINY, { color: colors.gold }]}>
-            {profile.xp.toLocaleString('pt-PT')} XP total
+            {t('stats.xp_total', { xp: profile.xp.toLocaleString(lang) })}
           </Text>
-          <Text style={TINY}>Agora</Text>
+          <Text style={TINY}>{t('stats.now')}</Text>
         </View>
       </GameCard>
 
       <GameCard style={{ padding: spacing[4] }}>
-        <SectionTitle title="Resultados" />
+        <SectionTitle title={t('stats.results')} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[6] }}>
           <ResultsDonut
             wins={profile.wins}
@@ -135,21 +140,21 @@ export default function StatsScreen() {
           />
           <View style={{ flex: 1, gap: spacing[2] }}>
             <ResultRow
-              label="Vitórias"
+              label={t('home.wins')}
               value={profile.wins}
               total={profile.totalMatches}
               color={colors.p1}
               bg={colors.p1}
             />
             <ResultRow
-              label="Derrotas"
+              label={t('home.losses')}
               value={profile.losses}
               total={profile.totalMatches}
               color={colors.p2}
               bg={colors.p2}
             />
             <ResultRow
-              label="Empates"
+              label={t('home.draws')}
               value={profile.draws}
               total={profile.totalMatches}
               color={colors.textMuted}
@@ -160,7 +165,7 @@ export default function StatsScreen() {
       </GameCard>
 
       <GameCard style={{ padding: spacing[4] }}>
-        <SectionTitle title="Por dificuldade da IA" />
+        <SectionTitle title={t('stats.by_difficulty')} />
         <View style={{ gap: spacing[3] }}>
           {stats.byDifficulty.map((d) => (
             <DifficultyBar key={d.difficulty} {...d} />
@@ -170,14 +175,16 @@ export default function StatsScreen() {
 
       <GameCard style={{ padding: spacing[4] }}>
         <SectionTitle
-          title="Atividade (7 dias)"
+          title={t('stats.activity_7d')}
           action={
             <View style={{ flexDirection: 'row', gap: spacing[3] }}>
-              <Text style={[TINY, { color: colors.p1 }]}>{stats.activeDays} dias ativos</Text>
+              <Text style={[TINY, { color: colors.p1 }]}>
+                {t('stats.active_days', { n: stats.activeDays })}
+              </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                 <Flame size={12} color={colors.gold} />
                 <Text style={[TINY, { color: colors.gold }]}>
-                  {stats.currentStreakDays}d streak
+                  {t('stats.streak_days', { n: stats.currentStreakDays })}
                 </Text>
               </View>
             </View>
@@ -192,16 +199,16 @@ export default function StatsScreen() {
             marginTop: spacing[3],
           }}
         >
-          <LegendItem color={colors.p1} label="Vitórias" />
-          <LegendItem color={colors.textMuted} label="Empates" />
-          <LegendItem color={colors.p2} label="Derrotas" />
+          <LegendItem color={colors.p1} label={t('home.wins')} />
+          <LegendItem color={colors.textMuted} label={t('home.draws')} />
+          <LegendItem color={colors.p2} label={t('home.losses')} />
         </View>
       </GameCard>
 
       <GameCard style={{ padding: spacing[4] }}>
-        <SectionTitle title="Atividade (12 semanas)" />
+        <SectionTitle title={t('stats.activity_12w')} />
         <Text style={[TINY, { marginBottom: spacing[3] }]}>
-          Cada quadrado é um dia. Mais escuro = mais partidas.
+          {t('stats.heatmap_desc')}
         </Text>
         <ActivityHeatmap matches={profile.matches} />
       </GameCard>
@@ -212,7 +219,7 @@ export default function StatsScreen() {
             <Clock size={20} color={colors.textMuted} />
           </View>
           <Text style={DISPLAY_2XL}>{formatDuration(stats.totalDuration)}</Text>
-          <Text style={[TINY, { textTransform: 'uppercase' }]}>Tempo total</Text>
+          <Text style={[TINY, { textTransform: 'uppercase' }]}>{t('stats.total_time')}</Text>
         </GameCard>
         <GameCard style={{ flex: 1, padding: spacing[4], alignItems: 'center' }}>
           <View style={{ marginBottom: spacing[1] }}>
@@ -221,31 +228,31 @@ export default function StatsScreen() {
           <Text style={[DISPLAY_2XL, { color: colors.gold }]}>
             {stats.avgMoves > 0 ? Math.round(stats.avgMoves) : 0}
           </Text>
-          <Text style={[TINY, { textTransform: 'uppercase' }]}>Jogadas/partida</Text>
+          <Text style={[TINY, { textTransform: 'uppercase' }]}>{t('stats.moves_per_match')}</Text>
         </GameCard>
       </View>
 
       <GameCard style={{ padding: spacing[4] }}>
-        <SectionTitle title="Recordes" />
+        <SectionTitle title={t('stats.records')} />
         <View style={{ gap: spacing[2] }}>
           <RecordRow
             icon={<TrendingUp size={16} color={colors.textMuted} />}
-            label="Melhor sequência"
-            value={`${profile.bestStreak} vitórias`}
+            label={t('stats.best_streak')}
+            value={t('stats.wins_count', { n: profile.bestStreak })}
           />
           <RecordRow
             icon={<Clock size={16} color={colors.textMuted} />}
-            label="Partida mais rápida"
+            label={t('stats.fastest_match')}
             value={stats.fastestMatch ? `${stats.fastestMatch}s` : '—'}
           />
           <RecordRow
             icon={<Target size={16} color={colors.textMuted} />}
-            label="Menos jogadas para vencer"
-            value={stats.fewestMovesWin ? `${stats.fewestMovesWin} jogadas` : '—'}
+            label={t('stats.fewest_moves')}
+            value={stats.fewestMovesWin ? t('stats.moves_count', { n: stats.fewestMovesWin }) : '—'}
           />
           <RecordRow
             icon={<Trophy size={16} color={colors.textMuted} />}
-            label="Conquistas desbloqueadas"
+            label={t('stats.achievements_unlocked')}
             value={`${profile.achievements.filter((a) => a.unlockedAt).length} / ${profile.achievements.length}`}
           />
         </View>
@@ -255,11 +262,12 @@ export default function StatsScreen() {
 }
 
 function XpChart({ data }: { data: number[] }) {
+  const { t } = useT();
   if (data.length < 2) {
     return (
       <View style={{ height: 128, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ fontSize: 13.5, color: colors.textMuted, fontFamily: BODY }}>
-          Joga mais {2 - data.length} partida(s) para veres o gráfico.
+          {t('stats.chart_hint', { n: 2 - data.length })}
         </Text>
       </View>
     );
@@ -288,7 +296,7 @@ function XpChart({ data }: { data: number[] }) {
       height={128}
       viewBox={`0 0 ${W} ${H}`}
       accessibilityRole="image"
-      accessibilityLabel="Gráfico de progresso de XP"
+      accessibilityLabel={t('stats.xp_chart_a11y')}
     >
       <Defs>
         <LinearGradient id="xpGradient" x1={0} y1={0} x2={0} y2={1}>
@@ -339,6 +347,7 @@ function ResultsDonut({
   losses: number;
   draws: number;
 }) {
+  const { t } = useT();
   const total = wins + losses + draws;
   const R = 50;
   const C = 2 * Math.PI * R;
@@ -352,7 +361,7 @@ function ResultsDonut({
       height={128}
       viewBox="0 0 130 130"
       accessibilityRole="image"
-      accessibilityLabel={`Resultados: ${wins} vitórias, ${losses} derrotas, ${draws} empates`}
+      accessibilityLabel={t('stats.results_a11y', { wins, losses, draws })}
     >
       <Circle cx={65} cy={65} r={R} fill="none" stroke={colors.surfaceAlt} strokeWidth={14} />
       <Circle
@@ -406,7 +415,7 @@ function ResultsDonut({
         fontSize={9}
         fontFamily={BODY}
       >
-        partidas
+        {t('stats.matches_word')}
       </SvgText>
     </Svg>
   );
@@ -475,6 +484,7 @@ function DifficultyBar({
   losses: number;
   draws: number;
 }) {
+  const { t } = useT();
   const winPct = total > 0 ? (wins / total) * 100 : 0;
 
   return (
@@ -487,10 +497,10 @@ function DifficultyBar({
         }}
       >
         <Text style={{ fontSize: 13.5, color: colors.text, fontFamily: BODY, fontWeight: '500' }}>
-          {difficulty}
+          {t(`diff.${difficulty}` as I18nKey)}
         </Text>
         <Text style={{ fontSize: 13.5, color: colors.textMuted, fontFamily: BODY }}>
-          {total} partidas • {Math.round(winPct)}% vitória
+          {t('stats.diff_meta', { total, pct: Math.round(winPct) })}
         </Text>
       </View>
       <View
@@ -571,6 +581,7 @@ function LegendItem({ color, label }: { color: string; label: string }) {
 }
 
 function ActivityHeatmap({ matches }: { matches: MatchRecord[] }) {
+  const { t, lang } = useT();
   const WEEKS = 12;
   const DAYS = 7;
   const today = new Date();
@@ -596,21 +607,14 @@ function ActivityHeatmap({ matches }: { matches: MatchRecord[] }) {
     }
   }
 
-  const dayLabels = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
-  const monthLabels = [
-    'Jan',
-    'Fev',
-    'Mar',
-    'Abr',
-    'Mai',
-    'Jun',
-    'Jul',
-    'Ago',
-    'Set',
-    'Out',
-    'Nov',
-    'Dez',
-  ];
+  const dayLabels = Array.from({ length: 7 }).map((_, i) => {
+    const d = new Date(startMonday);
+    d.setDate(startMonday.getDate() + i);
+    return d.toLocaleDateString(lang, { weekday: 'short' });
+  });
+  const monthLabels = Array.from({ length: 12 }).map((_, m) =>
+    new Date(2020, m, 1).toLocaleDateString(lang, { month: 'short' }),
+  );
 
   const maxCount = Math.max(1, ...grid.flat().map((c) => c.count));
 
@@ -676,7 +680,7 @@ function ActivityHeatmap({ matches }: { matches: MatchRecord[] }) {
                   <View
                     key={d}
                     accessibilityRole="image"
-                    accessibilityLabel={`${cell.date}: ${cell.count} partidas`}
+                    accessibilityLabel={t('stats.cell_a11y', { date: cell.date, n: cell.count })}
                     style={{
                       width: 10,
                       height: 10,
@@ -699,7 +703,7 @@ function ActivityHeatmap({ matches }: { matches: MatchRecord[] }) {
           marginTop: spacing[2],
         }}
       >
-        <Text style={{ fontSize: 8, color: colors.textMuted, fontFamily: BODY }}>Menos</Text>
+        <Text style={{ fontSize: 8, color: colors.textMuted, fontFamily: BODY }}>{t('stats.less')}</Text>
         <View
           style={{
             width: 10,
@@ -732,7 +736,7 @@ function ActivityHeatmap({ matches }: { matches: MatchRecord[] }) {
             backgroundColor: colors.p1,
           }}
         />
-        <Text style={{ fontSize: 8, color: colors.textMuted, fontFamily: BODY }}>Mais</Text>
+        <Text style={{ fontSize: 8, color: colors.textMuted, fontFamily: BODY }}>{t('stats.more')}</Text>
       </View>
     </View>
   );
@@ -750,6 +754,7 @@ function DailyChart({
     draws: number;
   }[];
 }) {
+  const { t } = useT();
   const W = 300;
   const H = 100;
   const pad = 14;
@@ -764,7 +769,7 @@ function DailyChart({
       height={128}
       viewBox={`0 0 ${W} ${H}`}
       accessibilityRole="image"
-      accessibilityLabel="Gráfico de atividade dos últimos 7 dias"
+      accessibilityLabel={t('stats.activity_chart_a11y')}
     >
       {[0.5, 1].map((f) => (
         <Line
@@ -878,7 +883,7 @@ interface ComputedStats {
   currentStreakDays: number;
 }
 
-function computeStats(matches: MatchRecord[]): ComputedStats {
+function computeStats(matches: MatchRecord[], lang: string): ComputedStats {
   const humanMatches = matches.filter((m) => m.playerSide);
   const wins = humanMatches.filter((m) => m.result === m.playerSide).length;
   const winRate =
@@ -916,12 +921,12 @@ function computeStats(matches: MatchRecord[]): ComputedStats {
     if (m.mode !== 'pve' || !m.difficulty) continue;
     const key =
       m.difficulty === 'easy'
-        ? 'Fácil'
+        ? 'easy'
         : m.difficulty === 'medium'
-          ? 'Médio'
+          ? 'medium'
           : m.difficulty === 'hard'
-            ? 'Difícil'
-            : 'Perfeito';
+            ? 'hard'
+            : 'perfect';
     const entry = diffMap.get(key) ?? { total: 0, wins: 0, losses: 0, draws: 0 };
     entry.total++;
     if (m.result === m.playerSide) entry.wins++;
@@ -931,24 +936,23 @@ function computeStats(matches: MatchRecord[]): ComputedStats {
   }
   const byDifficulty = [
     {
-      difficulty: 'Fácil',
-      ...(diffMap.get('Fácil') ?? { total: 0, wins: 0, losses: 0, draws: 0 }),
+      difficulty: 'easy',
+      ...(diffMap.get('easy') ?? { total: 0, wins: 0, losses: 0, draws: 0 }),
     },
     {
-      difficulty: 'Médio',
-      ...(diffMap.get('Médio') ?? { total: 0, wins: 0, losses: 0, draws: 0 }),
+      difficulty: 'medium',
+      ...(diffMap.get('medium') ?? { total: 0, wins: 0, losses: 0, draws: 0 }),
     },
     {
-      difficulty: 'Difícil',
-      ...(diffMap.get('Difícil') ?? { total: 0, wins: 0, losses: 0, draws: 0 }),
+      difficulty: 'hard',
+      ...(diffMap.get('hard') ?? { total: 0, wins: 0, losses: 0, draws: 0 }),
     },
     {
-      difficulty: 'Perfeito',
-      ...(diffMap.get('Perfeito') ?? { total: 0, wins: 0, losses: 0, draws: 0 }),
+      difficulty: 'perfect',
+      ...(diffMap.get('perfect') ?? { total: 0, wins: 0, losses: 0, draws: 0 }),
     },
   ];
 
-  const dayLabels = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   const last7Days: ComputedStats['last7Days'] = [];
   const today = new Date();
   for (let i = 6; i >= 0; i--) {
@@ -963,7 +967,7 @@ function computeStats(matches: MatchRecord[]): ComputedStats {
     const dayLosses = human.length - dayWins - dayDraws;
     last7Days.push({
       date: dateStr,
-      label: dayLabels[d.getDay()],
+      label: d.toLocaleDateString(lang, { weekday: 'short' }),
       total: human.length,
       wins: dayWins,
       losses: dayLosses,

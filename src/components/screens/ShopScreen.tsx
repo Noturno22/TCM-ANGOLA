@@ -65,7 +65,7 @@ export function ShopScreen() {
       </div>
 
       <Section title="Fundos do tabuleiro">
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
           {BOARD_BACKGROUNDS.map((item, i) => (
             <ShopItem
               key={item.id}
@@ -83,7 +83,7 @@ export function ShopScreen() {
       </Section>
 
       <Section title="Estilo das linhas">
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
           {LINE_STYLES.map((item, i) => (
             <ShopItem
               key={item.id}
@@ -101,7 +101,7 @@ export function ShopScreen() {
       </Section>
 
       <Section title="Estilo das peças">
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
           {PIECE_STYLES.map((item, i) => (
             <ShopItem
               key={item.id}

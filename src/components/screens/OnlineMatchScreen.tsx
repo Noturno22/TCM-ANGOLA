@@ -25,6 +25,7 @@ import {
   sideForUser,
   timeLeftSeconds,
   type MoveErrorCode as OnlineMoveErrorCode,
+  type ResultReason,
 } from '@/lib/online/match';
 import { fetchProfiles } from '@/lib/online/rooms';
 import { Board } from '@/components/game/Board';
@@ -42,7 +43,18 @@ const MOVE_ERROR_MESSAGES: Partial<Record<OnlineMoveErrorCode | 'unknown', strin
   not_your_piece: 'Essa peça não é tua.',
   not_enough_coins: 'Moedas insuficientes.',
   age_restricted: 'Só para maiores de 18 anos (com data de nascimento confirmada).',
+  invalid_stake: 'Aposta inválida. Escolhe uma das apostas disponíveis.',
+  stake_mismatch: 'Aposta diferente da do adversário. O emparelhamento é por aposta exata.',
   unknown: 'Não foi possível concluir. Tenta novamente.',
+};
+
+const RESULT_REASON_LABELS: Record<ResultReason, string> = {
+  LINE: 'Linha completa',
+  REPETITION: 'Repetição de posição',
+  NO_MOVES: 'Sem jogadas possíveis',
+  RESIGN: 'Desistência',
+  TIMEOUT: 'Tempo esgotado',
+  DISCONNECT: 'Desconexão',
 };
 
 export function OnlineMatchScreen() {
@@ -211,7 +223,7 @@ export function OnlineMatchScreen() {
           {insufficient
             ? 'Não tens KZ virtuais suficientes para esta aposta.'
             : error
-              ? 'Ocorreu um erro a iniciar a partida.'
+              ? (MOVE_ERROR_MESSAGES[error] ?? 'Ocorreu um erro a iniciar a partida.')
               : 'Entra numa sala para jogar online.'}
         </p>
         {insufficient && (
@@ -239,7 +251,7 @@ export function OnlineMatchScreen() {
   const draw = finished && match.winner === 'draw';
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-background overflow-hidden">
+    <div className="fixed inset-0 z-40 flex flex-col bg-background overflow-hidden min-h-screen-safe">
       <div className="pointer-events-none absolute inset-0 angolan-pattern opacity-30" />
 
       <header className="relative z-10 px-4 py-3 border-b border-border/40 bg-background/60 backdrop-blur-md">
@@ -300,6 +312,11 @@ export function OnlineMatchScreen() {
             <div className="mt-2 pt-2 border-t border-border/30 flex items-center justify-center gap-1.5 text-[11px] text-gold font-semibold">
               <Coins className="w-3.5 h-3.5" />
               Aposta {match.stake} KZ · Pot {potForStake(match.stake)} KZ
+              {match.stakesHeld && (
+                <span className="text-muted-foreground font-medium">
+                  · {match.stake} KZ em escrow
+                </span>
+              )}
             </div>
           )}
         </GameCard>
@@ -356,7 +373,7 @@ export function OnlineMatchScreen() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-background/95 backdrop-blur-sm p-4"
+            className="absolute inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto overflow-x-hidden bg-background/95 backdrop-blur-sm p-3 sm:p-4"
           >
             <motion.div
               initial={{ scale: 0.8, y: 20 }}
@@ -395,6 +412,11 @@ export function OnlineMatchScreen() {
                     <p className="text-xs text-muted-foreground mt-1">
                       {iWon ? 'Vitória online registada.' : draw ? 'Ninguém cedeu.' : 'Tenta outra vez.'}
                     </p>
+                    {match.resultReason && (
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Motivo: {RESULT_REASON_LABELS[match.resultReason]}
+                      </p>
+                    )}
                   </div>
                 </div>
 

@@ -14,12 +14,14 @@ import {
   cancelMatchmaking,
   claimTimeout,
   joinMatchmaking,
+  MIN_STAKE,
   resignMatch,
   sideForUser,
   subscribeToMatch,
   subscribeToMyMatches,
   submitMove,
   unsubscribeChannel,
+  isValidStake,
   type MoveErrorCode,
   type OnlineMatch,
 } from '@/lib/online/match';
@@ -70,8 +72,30 @@ export const useMatch = create<MatchStore>((set, get) => ({
   error: null,
   origin: 'rooms',
 
-  joinQueue: async (roomId, stake = 0) => {
+  joinQueue: async (roomId, stake = MIN_STAKE) => {
     if (!isSupabaseConfigured) return;
+    if (!isValidStake(stake)) {
+      set({ error: 'invalid_stake', loading: false });
+      return;
+    }
+
+    // Sincroniza a verdade do servidor e falha cedo, antes de entrar na fila.
+    const { fetchMyProfileStats } = await import('@/lib/online/match');
+    const stats = await fetchMyProfileStats();
+    if (stats) {
+      useProfile.getState().applyServerStats(stats);
+      if (stats.coins < stake) {
+        set({
+          queued: false,
+          loading: false,
+          error: 'not_enough_coins',
+          queuedStake: 0,
+          roomId: null,
+        });
+        return;
+      }
+    }
+
     get().leave();
     set({ roomId, queuedStake: stake, queued: false, loading: true, error: null, origin: 'rooms' });
 
@@ -82,7 +106,7 @@ export const useMatch = create<MatchStore>((set, get) => ({
       if (sideForUser(m, uid)) void get().loadActiveMatch();
     });
 
-    const res = await joinMatchmaking(roomId);
+    const res = await joinMatchmaking(roomId, stake);
     if (!res) {
       set({ queued: false, loading: false, error: 'unknown' });
       return;

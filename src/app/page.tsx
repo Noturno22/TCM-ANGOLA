@@ -20,6 +20,7 @@ import { ProfileScreen } from '@/components/screens/ProfileScreen';
 import { RankingsScreen } from '@/components/screens/RankingsScreen';
 import { SettingsScreen } from '@/components/screens/SettingsScreen';
 import { RoomsScreen } from '@/components/screens/RoomsScreen';
+import { RoomRegionScreen } from '@/components/screens/RoomRegionScreen';
 import { FriendsScreen } from '@/components/screens/FriendsScreen';
 import { NotificationsScreen } from '@/components/screens/NotificationsScreen';
 import { WalletScreen } from '@/components/screens/WalletScreen';
@@ -39,6 +40,7 @@ import { TournamentScreen } from '@/components/screens/TournamentScreen';
 import { TournamentPlayScreen } from '@/components/screens/TournamentPlayScreen';
 import { OnlineMatchScreen } from '@/components/screens/OnlineMatchScreen';
 import { AppHeader } from '@/components/game/AppHeader';
+import { Sidebar } from '@/components/game/Sidebar';
 import { TabBar } from '@/components/game/TabBar';
 import { useMusicSync, useSound, startMusic, playSound, setMusicState, resumeMusicPresence } from '@/lib/sound';
 import { useProgression } from '@/store/progression';
@@ -178,21 +180,38 @@ export default function Home() {
     screen === 'home' ||
     screen === 'rooms' ||
     screen === 'rankings' ||
+    screen === 'shop' ||
     screen === 'profile';
 
   // Ecrãs que mostram header (com botão back)
   const showHeader =
     !isFullScreen &&
-    screen !== 'home';
+    screen !== 'home' &&
+    screen !== 'rooms';
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      {/* Padrão angolano de fundo (subtil) */}
-      <div className="pointer-events-none fixed inset-0 angolan-pattern" aria-hidden />
+    <div className="relative min-h-screen-safe flex flex-col bg-background overflow-x-clip lg:flex-row">
+      <div
+        className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center opacity-40"
+        style={{ backgroundImage: "url('/images/Background.png')" }}
+        aria-hidden
+      />
+      <div className="pointer-events-none fixed inset-0 z-0 angolan-pattern" aria-hidden />
 
+      {screen === 'splash' && <SplashScreen />}
+
+      {!isFullScreen && <Sidebar active={screen} />}
+
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
       {showHeader && <AppHeader />}
 
-      <main className="flex-1 relative z-10 w-full max-w-2xl mx-auto px-4 pb-24 pt-4">
+      <main
+        className={`flex-1 relative z-10 w-full max-w-[420px] sm:max-w-[760px] lg:max-w-[1120px] mx-auto px-3 sm:px-5 lg:px-8 pt-3 sm:pt-5 min-w-0 ${
+          screen === 'room-region'
+            ? 'pb-[calc(2rem+env(safe-area-inset-bottom))]'
+            : 'pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8'
+        }`}
+      >
         <AnimatePresence mode="wait">
           <motion.div
             key={screen}
@@ -201,7 +220,6 @@ export default function Home() {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
           >
-            {screen === 'splash' && <SplashScreen />}
             {screen === 'welcome' && <WelcomeScreen />}
             {screen === 'auth' && <AuthScreen />}
             {screen === 'home' && <HomeScreen />}
@@ -214,6 +232,7 @@ export default function Home() {
             {screen === 'rankings' && <RankingsScreen />}
             {screen === 'settings' && <SettingsScreen />}
             {screen === 'rooms' && <RoomsScreen />}
+            {screen === 'room-region' && <RoomRegionScreen />}
             {screen === 'friends' && <FriendsScreen />}
             {screen === 'notifications' && <NotificationsScreen />}
             {screen === 'wallet' && <WalletScreen />}
@@ -238,6 +257,7 @@ export default function Home() {
       </main>
 
       {showTabBar && <TabBar active={screen} />}
+      </div>
     </div>
   );
 }

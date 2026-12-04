@@ -46,6 +46,8 @@ import {
 } from 'lucide-react-native';
 import { GameButton, GameCard, SectionTitle } from '@/components/game/ui';
 import { SegmentedControl, TiraScreen, alpha } from '@/components/tira';
+import { useT } from '@/lib/i18n/hook';
+import type { I18nKey } from '@/lib/i18n';
 import { createClient } from '@/lib/supabase/client';
 import {
   MAX_DEPOSIT,
@@ -84,10 +86,10 @@ const METHOD_ICONS: Record<PaymentMethodId, ReactNode> = {
   express: <Smartphone size={20} color={colors.onColor} />,
 };
 
-const STATUS_LABEL: Record<WalletMovement['status'], string> = {
-  pendente: 'Pendente',
-  concluido: 'Concluído',
-  recusado: 'Recusado',
+const STATUS_KEY: Record<WalletMovement['status'], I18nKey> = {
+  pendente: 'deposit.status.pending',
+  concluido: 'deposit.status.done',
+  recusado: 'deposit.status.refused',
 };
 
 const STATUS_STYLE: Record<
@@ -148,8 +150,8 @@ function notify(title: string, description?: string): void {
   Alert.alert(title, description);
 }
 
-function formatBalance(minor: number): string {
-  return (minor / 100).toLocaleString('pt-PT', {
+function formatBalance(minor: number, lang: string): string {
+  return (minor / 100).toLocaleString(lang, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -336,6 +338,7 @@ function MethodOption({
  * mantemos o conteúdo visível mas desativado.
  */
 function AutoDepositUnavailableCard() {
+  const { t } = useT();
   return (
     <View
       style={{
@@ -357,7 +360,7 @@ function AutoDepositUnavailableCard() {
             fontFamily: BODY,
           }}
         >
-          Depósito automático
+          {t('deposit.auto_deposit')}
         </Text>
         <View
           style={{
@@ -377,14 +380,13 @@ function AutoDepositUnavailableCard() {
               fontWeight: typography.fontWeight.semibold,
             }}
           >
-            INDISPONÍVEL
+            {t('deposit.unavailable')}
           </Text>
         </View>
       </View>
 
       <Text style={{ fontSize: 12, lineHeight: 18, color: colors.textMuted, fontFamily: BODY }}>
-        AppyPay e BitPay ainda não estão disponíveis nesta versão mobile. Usa o depósito manual com
-        comprovativo abaixo.
+        {t('deposit.auto_desc')}
       </Text>
 
       <View style={{ flexDirection: 'row', gap: spacing[2] }}>
@@ -397,13 +399,13 @@ function AutoDepositUnavailableCard() {
         <GameButton variant="ghost" disabled style={{ flex: 1, paddingHorizontal: spacing[2] }}>
           <Landmark size={16} color={colors.text} />
           <Text numberOfLines={1} style={[GHOST_BUTTON_TEXT, { fontSize: 13.5, flexShrink: 1 }]}>
-            Referência
+            {t('deposit.reference')}
           </Text>
         </GameButton>
       </View>
 
       <View style={{ gap: 6 }}>
-        <FormLabel>Telemóvel Multicaixa Express</FormLabel>
+        <FormLabel>{t('deposit.multicaixa_phone')}</FormLabel>
         <TextInput
           editable={false}
           placeholder="9XX XXX XXX"
@@ -411,18 +413,17 @@ function AutoDepositUnavailableCard() {
           style={[INPUT_STYLE, { color: colors.textMuted }]}
         />
         <Text style={{ fontSize: 13.5, color: colors.textMuted, fontFamily: BODY }}>
-          Recebes o pedido na app do Multicaixa Express e confirmas lá.
+          {t('deposit.multicaixa_desc')}
         </Text>
       </View>
 
       <GameButton variant="gold" disabled style={{ width: '100%' }}>
         <Zap size={16} color={colors.primaryForeground} />
-        <Text style={GOLD_BUTTON_TEXT}>Pagar agora</Text>
+        <Text style={GOLD_BUTTON_TEXT}>{t('deposit.pay_now')}</Text>
       </GameButton>
 
       <Text style={{ fontSize: 11, lineHeight: 16, color: colors.textMuted, fontFamily: BODY }}>
-        Processado pela AppyPay / BitPay — o saldo entra na carteira assim que o pagamento for
-        confirmado. Sem comprovativo nem espera por aprovação.
+        {t('deposit.auto_footer')}
       </Text>
     </View>
   );
@@ -438,11 +439,12 @@ interface ProofModalProps {
 }
 
 function ProofModal({ visible, onClose, method, currency, amount, onSubmit }: ProofModalProps) {
+  const { t } = useT();
   const [proofUrl, setProofUrl] = useState('');
   const [busy, setBusy] = useState(false);
 
   const handleCopy = () => {
-    Alert.alert('Copiar manualmente', method.copyValue);
+    Alert.alert(t('deposit.copy_manual'), method.copyValue);
   };
 
   const handleSubmit = async () => {
@@ -455,8 +457,8 @@ function ProofModal({ visible, onClose, method, currency, amount, onSubmit }: Pr
       onClose();
     } catch (err) {
       notify(
-        'Falha ao enviar o comprovativo.',
-        err instanceof Error ? err.message : 'Tenta novamente.',
+        t('deposit.proof_fail'),
+        err instanceof Error ? err.message : t('deposit.retry'),
       );
     } finally {
       setBusy(false);
@@ -542,7 +544,7 @@ function ProofModal({ visible, onClose, method, currency, amount, onSubmit }: Pr
                   marginBottom: 6,
                 }}
               >
-                Valor a transferir
+                {t('deposit.amount_transfer')}
               </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[2] }}>
                 <Text
@@ -561,11 +563,11 @@ function ProofModal({ visible, onClose, method, currency, amount, onSubmit }: Pr
                 <GameButton
                   variant="outline"
                   onPress={handleCopy}
-                  accessibilityLabel={`Copiar ${method.copyValue}`}
+                  accessibilityLabel={t('deposit.copy_value', { value: method.copyValue })}
                   style={{ height: 48, paddingHorizontal: spacing[3] }}
                 >
                   <Copy size={14} color={colors.text} />
-                  <Text style={GHOST_BUTTON_TEXT}>Copiar</Text>
+                  <Text style={GHOST_BUTTON_TEXT}>{t('deposit.copy')}</Text>
                 </GameButton>
               </View>
               <Text style={{ fontSize: 13.5, color: colors.textMuted, fontFamily: BODY, marginTop: 8 }}>
@@ -575,9 +577,9 @@ function ProofModal({ visible, onClose, method, currency, amount, onSubmit }: Pr
 
             <View style={{ gap: 4 }}>
               {[
-                'Transfere o valor indicado para a conta acima.',
-                'Faz uma captura de ecrã do comprovativo.',
-                'Anexa a imagem e submete para revisão.',
+                t('deposit.step1'),
+                t('deposit.step2'),
+                t('deposit.step3'),
               ].map((line, index) => (
                 <View key={line} style={{ flexDirection: 'row', gap: 6 }}>
                   <Text style={{ fontSize: 13.5, color: colors.textMuted, fontFamily: BODY }}>
@@ -618,10 +620,10 @@ function ProofModal({ visible, onClose, method, currency, amount, onSubmit }: Pr
                       fontFamily: BODY,
                     }}
                   >
-                    {proofUrl.trim() ? 'Comprovativo indicado' : 'Escolher comprovativo'}
+                    {proofUrl.trim() ? t('deposit.proof_selected') : t('deposit.choose_proof')}
                   </Text>
                   <Text style={{ fontSize: 13.5, color: colors.textMuted, fontFamily: BODY }}>
-                    {proofUrl.trim() ? 'Link introduzido — pronto a submeter' : 'PNG ou JPG'}
+                    {proofUrl.trim() ? t('deposit.proof_ready') : 'PNG / JPG'}
                   </Text>
                 </View>
               </View>
@@ -630,7 +632,7 @@ function ProofModal({ visible, onClose, method, currency, amount, onSubmit }: Pr
                 value={proofUrl}
                 onChangeText={setProofUrl}
                 editable={!busy}
-                placeholder="Cola aqui o link do comprovativo (upload de ficheiros indisponível no mobile)"
+                placeholder={t('deposit.proof_ph')}
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -640,8 +642,7 @@ function ProofModal({ visible, onClose, method, currency, amount, onSubmit }: Pr
               <Text
                 style={{ fontSize: 13.5, lineHeight: 16, color: colors.textMuted, fontFamily: BODY }}
               >
-                O envio direto de imagens requer expo-image-picker (não instalado). Cola o URL
-                público da imagem.
+                {t('deposit.proof_hint')}
               </Text>
             </View>
 
@@ -649,16 +650,16 @@ function ProofModal({ visible, onClose, method, currency, amount, onSubmit }: Pr
               variant="gold"
               disabled={!proofUrl.trim() || busy}
               onPress={() => void handleSubmit()}
-              accessibilityLabel="Submeter comprovativo"
+              accessibilityLabel={t('deposit.submit_proof')}
               style={{ width: '100%' }}
             >
               {busy ? (
                 <>
                   <ActivityIndicator color={colors.primaryForeground} />
-                  <Text style={GOLD_BUTTON_TEXT}>A enviar…</Text>
+                  <Text style={GOLD_BUTTON_TEXT}>{t('deposit.sending')}</Text>
                 </>
               ) : (
-                <Text style={GOLD_BUTTON_TEXT}>Submeter comprovativo</Text>
+                <Text style={GOLD_BUTTON_TEXT}>{t('deposit.submit_proof')}</Text>
               )}
             </GameButton>
 
@@ -670,7 +671,7 @@ function ProofModal({ visible, onClose, method, currency, amount, onSubmit }: Pr
                 <Text
                   style={{ flex: 1, fontSize: 13.5, color: colors.textMuted, fontFamily: BODY }}
                 >
-                  Precisas de anexar o comprovativo para continuar.
+                  {t('deposit.proof_required')}
                 </Text>
               </View>
             ) : null}
@@ -689,6 +690,7 @@ interface SuccessModalProps {
 }
 
 function SuccessModal({ visible, onClose, amount, currency }: SuccessModalProps) {
+  const { t } = useT();
   const formatted = formatMoney(amount, currency);
 
   return (
@@ -736,7 +738,7 @@ function SuccessModal({ visible, onClose, amount, currency }: SuccessModalProps)
                 fontFamily: DISPLAY,
               }}
             >
-              Comprovativo enviado!
+              {t('deposit.success_title')}
             </Text>
             <Text
               style={{
@@ -746,11 +748,11 @@ function SuccessModal({ visible, onClose, amount, currency }: SuccessModalProps)
                 fontFamily: BODY,
               }}
             >
-              {'O teu comprovativo de '}
+              {t('deposit.success_prefix')}
               <Text style={{ fontWeight: typography.fontWeight.bold, color: colors.text }}>
                 {formatted}
               </Text>
-              {' foi registado.'}
+              {t('deposit.success_suffix')}
             </Text>
           </View>
 
@@ -771,16 +773,16 @@ function SuccessModal({ visible, onClose, amount, currency }: SuccessModalProps)
             <Text
               style={{ flex: 1, fontSize: 13.5, lineHeight: 18, color: colors.textMuted, fontFamily: BODY }}
             >
-              {'Está '}
+              {t('deposit.pending_prefix')}
               <Text style={{ fontWeight: typography.fontWeight.semibold, color: colors.text }}>
-                pendente de revisão
+                {t('deposit.pending_hl')}
               </Text>
-              {'. Assim que um administrador aprovar, o valor entra no teu saldo real e verás o movimento concluído no histórico.'}
+              {t('deposit.success_pending_suffix')}
             </Text>
           </View>
 
           <GameButton variant="gold" onPress={onClose} style={{ width: '100%' }}>
-            <Text style={GOLD_BUTTON_TEXT}>Entendi</Text>
+            <Text style={GOLD_BUTTON_TEXT}>{t('deposit.got_it')}</Text>
           </GameButton>
         </View>
       </View>
@@ -789,6 +791,7 @@ function SuccessModal({ visible, onClose, amount, currency }: SuccessModalProps)
 }
 
 export default function DepositScreen() {
+  const { t, lang } = useT();
   const user = useAuth((s) => s.user);
   const initialize = useAuth((s) => s.initialize);
 
@@ -854,30 +857,34 @@ export default function DepositScreen() {
 
   const depositError = useMemo(() => {
     if (!amountStr) return null;
-    if (amount <= 0) return 'Indica um valor válido.';
+    if (amount <= 0) return t('deposit.error.amount');
     if (amount < MIN_DEPOSIT[currency])
-      return `Depósito mínimo: ${formatMoney(MIN_DEPOSIT[currency], currency)}.`;
+      return t('deposit.error.min', { value: formatMoney(MIN_DEPOSIT[currency], currency) });
     if (amount > MAX_DEPOSIT[currency])
-      return `Depósito máximo: ${formatMoney(MAX_DEPOSIT[currency], currency)}.`;
+      return t('deposit.error.max', { value: formatMoney(MAX_DEPOSIT[currency], currency) });
     return null;
-  }, [amountStr, amount, currency]);
+  }, [amountStr, amount, currency, t]);
 
   const withdrawError = useMemo(() => {
     if (!amountStr) return null;
-    if (amount <= 0) return 'Indica um valor válido.';
+    if (amount <= 0) return t('deposit.error.amount');
     if (amount < MIN_WITHDRAWAL[currency])
-      return `Levantamento mínimo: ${formatMoney(MIN_WITHDRAWAL[currency], currency)}.`;
+      return t('deposit.error.min_withdraw', {
+        value: formatMoney(MIN_WITHDRAWAL[currency], currency),
+      });
     if (amount > MAX_WITHDRAWAL[currency])
-      return `Levantamento máximo: ${formatMoney(MAX_WITHDRAWAL[currency], currency)}.`;
+      return t('deposit.error.max_withdraw', {
+        value: formatMoney(MAX_WITHDRAWAL[currency], currency),
+      });
     const balance = balanceMinor / 100;
     if (amount > balance)
-      return `Saldo insuficiente (${formatMoney(balance, currency)} disponíveis).`;
+      return t('deposit.error.balance', { value: formatMoney(balance, currency) });
     return null;
-  }, [amountStr, amount, currency, balanceMinor]);
+  }, [amountStr, amount, currency, balanceMinor, t]);
 
   const handleProofSubmit = async (proofUrl: string) => {
-    if (!user) throw new Error('Sessão expirada. Volta a entrar.');
-    if (!activeMethod) throw new Error('Escolhe um método de pagamento.');
+    if (!user) throw new Error(t('deposit.error.session'));
+    if (!activeMethod) throw new Error(t('deposit.error.method'));
 
     try {
       const receiptId = await saveReceipt({
@@ -918,14 +925,11 @@ export default function DepositScreen() {
       return;
     }
     if (!details.trim()) {
-      notify(
-        'Indica os dados de destino.',
-        'Ex.: NIF, telefone ou IBAN conforme o método escolhido.',
-      );
+      notify(t('deposit.error.details'), t('deposit.error.details_desc'));
       return;
     }
     if (!activeMethod) {
-      notify('Escolhe um método de pagamento.');
+      notify(t('deposit.error.method'));
       return;
     }
     setBusy(true);
@@ -946,13 +950,13 @@ export default function DepositScreen() {
         requestId,
       });
       await refreshBalance();
-      notify('Pedido de levantamento enviado!', 'Vais ser notificado quando for processado.');
+      notify(t('deposit.withdraw_sent'), t('deposit.withdraw_sent_desc'));
       setAmountStr('');
       setDetails('');
     } catch (err) {
       notify(
-        'Falha ao pedir o levantamento.',
-        err instanceof Error ? err.message : 'Tenta novamente.',
+        t('deposit.withdraw_fail'),
+        err instanceof Error ? err.message : t('deposit.retry'),
       );
     } finally {
       setBusy(false);
@@ -963,7 +967,7 @@ export default function DepositScreen() {
     if (!user) return;
     await deleteMovement(user.id, m.id);
     await refreshPending();
-    notify('Movimento removido.');
+    notify(t('deposit.movement_removed'));
   };
 
   // --------------------------------- Gates ---------------------------------
@@ -972,7 +976,7 @@ export default function DepositScreen() {
     return (
       <TiraScreen>
         <View>
-          <SectionTitle title="Depósitos e levantamentos" />
+          <SectionTitle title={t('admin.deposits_withdrawals')} />
           <GameCard style={{ padding: spacing[5], alignItems: 'center', gap: spacing[3] }}>
             <Banknote size={32} color={colors.textMuted} />
             <Text
@@ -983,7 +987,7 @@ export default function DepositScreen() {
                 fontFamily: BODY,
               }}
             >
-              Em breve. O Tira o Cocó do Meio ainda não movimenta dinheiro real.
+              {t('deposit.soon')}
             </Text>
           </GameCard>
         </View>
@@ -995,7 +999,7 @@ export default function DepositScreen() {
     return (
       <TiraScreen>
         <View>
-          <SectionTitle title="Depósitos e levantamentos" />
+          <SectionTitle title={t('admin.deposits_withdrawals')} />
           <GameCard style={{ padding: spacing[5], alignItems: 'center', gap: spacing[3] }}>
             <Lock size={32} color={colors.gold} />
             <Text
@@ -1006,7 +1010,7 @@ export default function DepositScreen() {
                 fontFamily: BODY,
               }}
             >
-              Inicia sessão para depositar ou levantar dinheiro real.
+              {t('deposit.signin_required')}
             </Text>
             <GameButton
               variant="gold"
@@ -1015,7 +1019,7 @@ export default function DepositScreen() {
                 router.push('/auth');
               }}
             >
-              Iniciar sessão
+              {t('welcome.login')}
             </GameButton>
           </GameCard>
         </View>
@@ -1050,7 +1054,7 @@ export default function DepositScreen() {
                   fontWeight: typography.fontWeight.semibold,
                 }}
               >
-                Saldo real disponível
+                {t('deposit.balance_label')}
               </Text>
             </View>
             <View
@@ -1070,7 +1074,7 @@ export default function DepositScreen() {
                   fontVariant: ['tabular-nums'],
                 }}
               >
-                {formatBalance(balanceMinor)}
+                {formatBalance(balanceMinor, lang)}
               </Text>
               <Text style={{ fontSize: 20.25, letterSpacing: 0.405, color: colors.gold, fontFamily: DISPLAY }}>
                 {currency.toUpperCase()}
@@ -1079,7 +1083,7 @@ export default function DepositScreen() {
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Atualizar saldo"
+            accessibilityLabel={t('deposit.refresh_balance')}
             onPress={() => {
               void refreshBalance();
               void loadMovements(user.id);
@@ -1089,12 +1093,12 @@ export default function DepositScreen() {
           >
             <RefreshCw size={12} color={colors.textMuted} />
             <Text style={{ fontSize: 13.5, color: colors.textMuted, fontFamily: BODY }}>
-              Atualizar
+              {t('deposit.refresh')}
             </Text>
           </Pressable>
         </View>
         <Text style={{ fontSize: 13.5, color: colors.textMuted, fontFamily: BODY, marginTop: spacing[2] }}>
-          Depósitos automáticos ou manuais com comprovativo; levantamentos manuais.
+          {t('deposit.balance_desc')}
         </Text>
       </GameCard>
 
@@ -1117,9 +1121,9 @@ export default function DepositScreen() {
             <Clock size={16} color={colors.orange} />
           </View>
           <Text style={{ flex: 1, fontSize: 13.5, lineHeight: 18, color: colors.orange, fontFamily: BODY }}>
-            {'Tens um comprovativo '}
-            <Text style={{ fontWeight: typography.fontWeight.bold }}>pendente de revisão</Text>
-            {'. Podes enviar outro depois de aprovado ou recusado.'}
+            {t('deposit.pending_prefix')}
+            <Text style={{ fontWeight: typography.fontWeight.bold }}>{t('deposit.pending_hl')}</Text>
+            {t('deposit.pending_suffix')}
           </Text>
         </View>
       ) : null}
@@ -1128,8 +1132,8 @@ export default function DepositScreen() {
       <View style={{ gap: spacing[4] }}>
         <SegmentedControl<'deposit' | 'withdraw'>
           options={[
-            { value: 'deposit', label: 'Depositar' },
-            { value: 'withdraw', label: 'Levantar' },
+            { value: 'deposit', label: t('deposit.tab.deposit') },
+            { value: 'withdraw', label: t('deposit.tab.withdraw') },
           ]}
           value={tab}
           onChange={setTab}
@@ -1140,7 +1144,7 @@ export default function DepositScreen() {
           <View style={{ gap: spacing[4] }}>
             {/* Moeda */}
             <View style={{ gap: 6 }}>
-              <FormLabel>Moeda</FormLabel>
+              <FormLabel>{t('deposit.currency')}</FormLabel>
               <View style={{ flexDirection: 'row', gap: spacing[2] }}>
                 {CURRENCIES.map((c) => (
                   <GameButton
@@ -1157,7 +1161,7 @@ export default function DepositScreen() {
 
             {/* Valor */}
             <View style={{ gap: 6 }}>
-              <FormLabel>Valor a depositar</FormLabel>
+              <FormLabel>{t('deposit.amount_deposit')}</FormLabel>
               <AmountField
                 value={amountStr}
                 onChangeText={setAmountStr}
@@ -1165,10 +1169,10 @@ export default function DepositScreen() {
                 editable={!formBlocked}
               />
               <Text style={{ fontSize: 13.5, color: colors.textMuted, fontFamily: BODY }}>
-                {`Mínimo ${formatMoney(MIN_DEPOSIT[currency], currency)} · Máximo ${formatMoney(
-                  MAX_DEPOSIT[currency],
-                  currency,
-                )}`}
+                {t('deposit.limits', {
+                  min: formatMoney(MIN_DEPOSIT[currency], currency),
+                  max: formatMoney(MAX_DEPOSIT[currency], currency),
+                })}
               </Text>
               {depositError ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -1185,7 +1189,7 @@ export default function DepositScreen() {
 
             {/* Método (manual com comprovativo) */}
             <View style={{ gap: 6 }}>
-              <FormLabel>Método de pagamento</FormLabel>
+              <FormLabel>{t('deposit.method_pay')}</FormLabel>
               <View style={{ gap: spacing[2] }}>
                 {methods.map((m) => (
                   <MethodOption
@@ -1203,19 +1207,19 @@ export default function DepositScreen() {
               variant="gold"
               disabled={!amount || !!depositError || formBlocked || !activeMethod}
               onPress={() => setProofOpen(true)}
-              accessibilityLabel="Continuar para envio de comprovativo"
+              accessibilityLabel={t('deposit.continue_proof')}
               style={{ width: '100%' }}
             >
               <Send size={16} color={colors.primaryForeground} />
               <Text style={GOLD_BUTTON_TEXT}>
-                {pendingDeposit ? 'Já tens um depósito pendente' : 'Continuar'}
+                {pendingDeposit ? t('deposit.has_pending') : t('common.continue')}
               </Text>
             </GameButton>
           </View>
         ) : (
           <View style={{ gap: spacing[4] }}>
             <View style={{ gap: 6 }}>
-              <FormLabel>Moeda</FormLabel>
+              <FormLabel>{t('deposit.currency')}</FormLabel>
               <View style={{ flexDirection: 'row', gap: spacing[2] }}>
                 {CURRENCIES.map((c) => (
                   <GameButton
@@ -1231,13 +1235,13 @@ export default function DepositScreen() {
             </View>
 
             <View style={{ gap: 6 }}>
-              <FormLabel>Valor a levantar</FormLabel>
+              <FormLabel>{t('deposit.amount_withdraw')}</FormLabel>
               <AmountField value={amountStr} onChangeText={setAmountStr} currency={currency} />
               <Text style={{ fontSize: 13.5, color: colors.textMuted, fontFamily: BODY }}>
-                {`Disponível: ${formatMoney(balanceMinor / 100, currency)} · Mínimo ${formatMoney(
-                  MIN_WITHDRAWAL[currency],
-                  currency,
-                )}`}
+                {t('deposit.available_min', {
+                  available: formatMoney(balanceMinor / 100, currency),
+                  min: formatMoney(MIN_WITHDRAWAL[currency], currency),
+                })}
               </Text>
               {withdrawError ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -1250,7 +1254,7 @@ export default function DepositScreen() {
             </View>
 
             <View style={{ gap: 6 }}>
-              <FormLabel>Método de recebimento</FormLabel>
+              <FormLabel>{t('deposit.method_receive')}</FormLabel>
               <View style={{ gap: spacing[2] }}>
                 {methods.map((m) => (
                   <MethodOption
@@ -1264,11 +1268,11 @@ export default function DepositScreen() {
             </View>
 
             <View style={{ gap: 6 }}>
-              <FormLabel>Dados de destino</FormLabel>
+              <FormLabel>{t('deposit.destination')}</FormLabel>
               <TextInput
                 value={details}
                 onChangeText={setDetails}
-                placeholder="NIF, telefone ou IBAN conforme o método escolhido"
+                placeholder={t('deposit.destination_ph')}
                 placeholderTextColor={colors.textMuted}
                 multiline
                 textAlignVertical="top"
@@ -1290,18 +1294,18 @@ export default function DepositScreen() {
               variant="gold"
               disabled={!amount || !!withdrawError || busy}
               onPress={() => void handleWithdraw()}
-              accessibilityLabel="Pedir levantamento"
+              accessibilityLabel={t('deposit.request_withdraw')}
               style={{ width: '100%' }}
             >
               {busy ? (
                 <>
                   <ActivityIndicator color={colors.primaryForeground} />
-                  <Text style={GOLD_BUTTON_TEXT}>A enviar…</Text>
+                  <Text style={GOLD_BUTTON_TEXT}>{t('deposit.sending')}</Text>
                 </>
               ) : (
                 <>
                   <ArrowUpRight size={16} color={colors.primaryForeground} />
-                  <Text style={GOLD_BUTTON_TEXT}>Pedir levantamento</Text>
+                  <Text style={GOLD_BUTTON_TEXT}>{t('deposit.request_withdraw')}</Text>
                 </>
               )}
             </GameButton>
@@ -1312,12 +1316,12 @@ export default function DepositScreen() {
       {/* Histórico */}
       <View>
         <SectionTitle
-          title="Histórico"
+          title={t('deposit.history')}
           action={
             <Text style={{ fontSize: 13.5, color: colors.textMuted, fontFamily: BODY }}>
               {pendingCount > 0
-                ? `${pendingCount} pendente${pendingCount > 1 ? 's' : ''}`
-                : `${movements.length} movimentos`}
+                ? t('deposit.pending_count', { n: pendingCount })
+                : t('deposit.movements_count', { n: movements.length })}
             </Text>
           }
         />
@@ -1336,7 +1340,7 @@ export default function DepositScreen() {
                 fontFamily: BODY,
               }}
             >
-              Ainda não tens movimentos.
+              {t('deposit.no_movements')}
             </Text>
           ) : (
             movements.map((m, index) => {
@@ -1380,7 +1384,7 @@ export default function DepositScreen() {
                           fontFamily: BODY,
                         }}
                       >
-                        {m.type === 'deposit' ? 'Depósito' : 'Levantamento'}
+                        {m.type === 'deposit' ? t('deposit.type.deposit') : t('deposit.type.withdraw')}
                         {' · '}
                       </Text>
                       <Text
@@ -1396,7 +1400,7 @@ export default function DepositScreen() {
                       </Text>
                     </View>
                     <Text style={{ fontSize: 13.5, color: colors.textMuted, fontFamily: BODY }}>
-                      {new Date(m.createdAt).toLocaleString('pt-PT')}
+                      {new Date(m.createdAt).toLocaleString(lang)}
                     </Text>
                   </View>
                   <View
@@ -1425,7 +1429,7 @@ export default function DepositScreen() {
                           fontFamily: BODY,
                         }}
                       >
-                        {STATUS_LABEL[m.status]}
+                        {t(STATUS_KEY[m.status])}
                       </Text>
                     </View>
                     <Text
@@ -1442,7 +1446,7 @@ export default function DepositScreen() {
                     {m.status === 'pendente' ? (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Remover movimento pendente"
+                        accessibilityLabel={t('deposit.remove_pending')}
                         onPress={() => void handleDelete(m)}
                         style={{
                           width: 48,

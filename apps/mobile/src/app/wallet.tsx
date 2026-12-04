@@ -12,12 +12,20 @@ import {
   Trophy,
   type LucideIcon,
 } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Defs, Path, Pattern, Rect, Svg } from 'react-native-svg';
 import { GameButton, GameCard, SectionTitle } from '@/components/game/ui';
 import { alpha, TiraScreen, TiraText } from '@/components/tira';
 import { useT } from '@/lib/i18n/hook';
+import {
+  claimDailyBonus,
+  fetchMyProfileStats,
+  fetchMySettlements,
+  hasClaimedDailyBonus,
+  matchErrorMessage,
+  type Settlement,
+} from '@/lib/online/match';
 import { toast } from '@/lib/toast';
 import { useProfile } from '@/store/profile';
 import { colors, radii, spacing, typography, type ColorToken } from '@/theme';
@@ -40,14 +48,57 @@ interface Transaction {
   type: 'in' | 'out';
 }
 
+/** Rótulo em PT de um movimento real (`match_settlements.reason`). */
+function settlementLabel(s: Settlement): string {
+  switch (s.reason) {
+    case 'daily_bonus':
+      return 'Bónus diário';
+    case 'match_stake_lock':
+      return 'Aposta em fila';
+    case 'match_queue_cancel':
+      return 'Reembolso da fila';
+    case 'match_queue_expire':
+      return 'Fila expirada · reembolso';
+    case 'match_draw_refund':
+      return 'Empate · reembolso';
+    case 'match_pot_p1':
+    case 'match_pot_p2':
+      return 'Vitória · prémio';
+    default:
+      return s.reason || 'Movimento';
+  }
+}
+
+function settlementDate(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return '—';
+  return new Date(ms).toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit' });
+}
+
 const BODY = typography.fontFamily.body;
 const DISPLAY = typography.fontFamily.display;
 
 export default function WalletScreen() {
   const { t } = useT();
   const profile = useProfile();
-  const addCoins = useProfile((s) => s.addCoins);
   const [bonusClaimed, setBonusClaimed] = useState(false);
+  const [claiming, setClaiming] = useState(false);
+  const [settlements, setSettlements] = useState<Settlement[] | null>(null);
+
+  // Saldo e histórico são do servidor: sincroniza sempre à abertura.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const [stats, txs] = await Promise.all([fetchMyProfileStats(), fetchMySettlements()]);
+      if (cancelled) return;
+      if (stats) useProfile.getState().applyServerStats(stats);
+      setSettlements(txs ?? []);
+      if (txs) setBonusClaimed(hasClaimedDailyBonus(txs));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const missions: Mission[] = useMemo(
     () => [
@@ -83,45 +134,48 @@ export default function WalletScreen() {
   );
 
   const transactions: Transaction[] = useMemo(() => {
-    const txs: Transaction[] = [
-      {
-        id: 'welcome',
-        label: t('wallet.tx.welcome'),
-        amount: 5000,
-        date: 'Início',
-        type: 'in',
-      },
-    ];
-    for (const m of profile.matches.slice(0, 5)) {
-      const won = Boolean(m.playerSide) && m.result === m.playerSide;
-      const draw = m.result === 'DRAW';
-      const amount = won ? 100 : draw ? 20 : 10;
-      const label = won
-        ? t('wallet.tx.win', { opponent: m.opponent })
-        : draw
-          ? t('wallet.tx.draw', { opponent: m.opponent })
-          : t('wallet.tx.loss', { opponent: m.opponent });
-      txs.push({
-        id: m.id,
-        label,
-        amount,
-        date: new Date(m.date).toLocaleDateString('pt-PT', {
-          day: '2-digit',
-          month: '2-digit',
-        }),
-        type: 'in',
-      });
-    }
-    return txs;
-  }, [profile.matches, t]);
+    if (!settlements) return [];
+    return settlements.map((s) => ({
+      id: String(s.id),
+      label: settlementLabel(s),
+      amount: Math.abs(s.amount),
+      date: settlementDate(s.createdAt),
+      type: s.amount < 0 ? ('out' as const) : ('in' as const),
+    }));
+  }, [settlements]);
 
-  const handleClaimBonus = () => {
-    if (bonusClaimed) return;
-    addCoins(500);
-    setBonusClaimed(true);
-    toast('Bónus diário recebido!', {
-      description: '+500 KZ virtuais adicionados à tua carteira de jogo.',
-    });
+  const handleClaimBonus = async () => {
+    if (bonusClaimed || claiming) return;
+    setClaiming(true);
+    try {
+      const res = await claimDailyBonus();
+      if (!res) {
+        toast('Bónus indisponível', {
+          description: 'Precisas de sessão e backend configurado para receber.',
+        });
+        return;
+      }
+      if (res.status === 'error') {
+        toast('Não foi possível receber o bónus', {
+          description: matchErrorMessage(res.code),
+        });
+        return;
+      }
+      // O servidor é a fonte do saldo: aplica o valor devolvido pela RPC.
+      useProfile.getState().applyServerStats({ coins: res.balance });
+      setBonusClaimed(true);
+      if (res.status === 'claimed') {
+        toast('Bónus diário recebido!', {
+          description: '+500 KZ adicionados à tua carteira.',
+        });
+      } else {
+        toast(t('wallet.bonus.done'));
+      }
+      const txs = await fetchMySettlements();
+      if (txs) setSettlements(txs);
+    } finally {
+      setClaiming(false);
+    }
   };
 
   return (
@@ -306,8 +360,8 @@ export default function WalletScreen() {
           </View>
           <GameButton
             variant={bonusClaimed ? 'outline' : 'gold'}
-            disabled={bonusClaimed}
-            onPress={handleClaimBonus}
+            disabled={bonusClaimed || claiming || settlements === null}
+            onPress={() => void handleClaimBonus()}
             accessibilityLabel="Receber bónus diário"
           >
             {bonusClaimed ? (

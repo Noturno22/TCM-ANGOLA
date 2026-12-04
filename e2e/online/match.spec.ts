@@ -11,7 +11,7 @@ import { TEST_USER_1, TEST_USER_2 } from './users';
 
 /** Entra na sala de Lisboa (Portugal) e inicia a fila de matchmaking. */
 async function joinRoom(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /JOGAR ONLINE/ }).click();
+  await page.getByRole('button', { name: /JOGAR ONLINE/i }).click();
   await expect(page.getByRole('main').getByRole('heading', { name: 'SALAS' })).toBeVisible();
 
   // A única forma de escolher sala é clicar numa cidade real do globo.

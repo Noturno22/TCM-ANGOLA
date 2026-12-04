@@ -11,6 +11,7 @@ import { useNotifications } from '@/store/notifications';
 import { useProfile } from '@/store/profile';
 import { colors, radii, spacing, typography } from '@/theme';
 import { alpha } from '@/components/tira/alpha';
+import { useResponsive } from '@/hooks/use-responsive';
 import { BalancePill } from './ui';
 
 const SCREEN_TITLES: Record<string, I18nKey> = {
@@ -37,6 +38,10 @@ export function AppHeader() {
   const { t } = useT();
   const coins = useProfile((s) => s.coins);
   const unread = useNotifications((s) => s.unread);
+  const { isTiny, isCompact, isTablet } = useResponsive();
+  const controlSize = isTiny ? 40 : 48;
+  const titleFontSize = isTiny ? 17 : isCompact ? 18.5 : 20.25;
+  const actionGap = isTiny ? 4 : 6;
 
   const titleKey = SCREEN_TITLES[pathname];
   const title = titleKey ? t(titleKey) : '';
@@ -59,12 +64,15 @@ export function AppHeader() {
     >
       <View
         style={{
-          paddingHorizontal: spacing[4],
+          width: '100%',
+          maxWidth: isTablet ? 1120 : undefined,
+          alignSelf: 'center',
+          paddingHorizontal: isTiny ? spacing[3] : spacing[4],
           paddingVertical: 10,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: spacing[3],
+          gap: isTiny ? spacing[2] : spacing[3],
         }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
@@ -73,8 +81,8 @@ export function AppHeader() {
             accessibilityLabel={t('nav.back')}
             onPress={goBack}
             style={({ pressed }) => ({
-              width: 48,
-              height: 48,
+              width: controlSize,
+              height: controlSize,
               borderRadius: radii.lg,
               alignItems: 'center',
               justifyContent: 'center',
@@ -86,7 +94,7 @@ export function AppHeader() {
           <Text
             numberOfLines={1}
             style={{
-              fontSize: 20.25,
+              fontSize: titleFontSize,
               fontWeight: typography.fontWeight.semibold,
               color: colors.text,
               fontFamily: typography.fontFamily.body,
@@ -96,15 +104,15 @@ export function AppHeader() {
             {title}
           </Text>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <BalancePill coins={coins} onClick={() => router.push('/wallet')} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: actionGap }}>
+          <BalancePill coins={coins} compact={isCompact} onClick={() => router.push('/wallet')} />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Notificações"
             onPress={() => router.push('/notifications')}
             style={({ pressed }) => ({
-              width: 48,
-              height: 48,
+              width: controlSize,
+              height: controlSize,
               borderRadius: radii.lg,
               alignItems: 'center',
               justifyContent: 'center',
@@ -146,8 +154,8 @@ export function AppHeader() {
             accessibilityLabel={t('settings.account')}
             onPress={() => router.push('/settings')}
             style={({ pressed }) => ({
-              width: 48,
-              height: 48,
+              width: controlSize,
+              height: controlSize,
               borderRadius: radii.lg,
               alignItems: 'center',
               justifyContent: 'center',

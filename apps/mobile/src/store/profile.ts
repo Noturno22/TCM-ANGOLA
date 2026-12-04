@@ -35,6 +35,19 @@ export interface Achievement {
   unlockedAt: string | null;
 }
 
+export interface MatchResultDeltas {
+  xp: number;
+  elo: number;
+  coins: number;
+}
+
+export interface MatchRecordResult {
+  record: MatchRecord;
+  deltas: MatchResultDeltas;
+  leveledUp: boolean;
+  unlockedAchievements: Achievement[];
+}
+
 export interface ProfileStats {
   wins: number;
   losses: number;
@@ -52,7 +65,7 @@ interface ProfileStore extends ProfileStats {
   matches: MatchRecord[];
   achievements: Achievement[];
 
-  recordMatch: (m: Omit<MatchRecord, 'id' | 'date'>) => MatchRecord;
+  recordMatch: (m: Omit<MatchRecord, 'id' | 'date'>) => MatchRecordResult;
   addXp: (amount: number) => void;
   addCoins: (amount: number) => void;
   spendCoins: (amount: number) => boolean;
@@ -123,6 +136,10 @@ export const useProfile = create<ProfileStore>()(
           id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           date: new Date().toISOString(),
         };
+        const before = get();
+        const unlockedBefore = new Set(
+          before.achievements.filter((a) => a.unlockedAt !== null).map((a) => a.id),
+        );
         set((s) => {
           const stats = { ...s };
           stats.totalMatches++;
@@ -182,7 +199,19 @@ export const useProfile = create<ProfileStore>()(
           // aproximação: vitória com peça no centro
           get().unlockAchievement('center_master');
         }
-        return record;
+        const after = get();
+        return {
+          record,
+          deltas: {
+            xp: after.xp - before.xp,
+            elo: after.elo - before.elo,
+            coins: after.coins - before.coins,
+          },
+          leveledUp: after.level > before.level,
+          unlockedAchievements: after.achievements.filter(
+            (a) => a.unlockedAt !== null && !unlockedBefore.has(a.id),
+          ),
+        };
       },
 
       addXp: (amount) =>

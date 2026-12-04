@@ -93,7 +93,7 @@ export function AchievementsScreen() {
               </span>
             }
           />
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
             {unlocked.map((a, i) => (
               <AchievementCard key={a.id} achievement={a} index={i} />
             ))}
@@ -113,7 +113,7 @@ export function AchievementsScreen() {
               </span>
             }
           />
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
             {locked.map((a, i) => (
               <AchievementCard key={a.id} achievement={a} index={i} />
             ))}

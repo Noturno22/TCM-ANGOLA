@@ -106,8 +106,13 @@ subscrições são idempotentes (verificação em `pg_publication_tables`).
 ## Economia
 
 - **Moeda virtual do jogo (KZ)** — `profiles.coins`. Sem valor monetário.
-  Novos registos recebem **5000 KZ** server-side. Apostas são **zero-sum**
-  (escrow na fila; reembolso ao cancelar; liquidação do vencedor/empate).
+  Novos registos recebem **5000 KZ** server-side. Apostas online são
+  **zero-sum**: o jogador configura a entrada (mínimo **100 KZ**), o valor é
+  retido na fila (`escrow`) e o emparelhamento exige stake **exatamente igual**.
+  O cancelamento reembolsa; a liquidação credita o pote (`2×stake`) ao vencedor
+  ou devolve as entradas em empate, só depois de `_verify_match_history`
+  reconstruir o histórico append-only. Detalhes em
+  [`ECONOMIA_APOSTAS.md`](ECONOMIA_APOSTAS.md).
 - **Dinheiro real (USD/AOA)** — carteira com ledger double-entry append-only
   (`accounts`/`ledger_entries`, RPCs `ledger_credit`/`ledger_debit`). Dois
   caminhos:

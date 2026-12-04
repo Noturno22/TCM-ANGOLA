@@ -93,7 +93,7 @@ export function ProfileScreen() {
       </GameCard>
 
       {/* Estatísticas */}
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <StatCard icon={<Trophy className="w-4 h-4" />} value={profile.wins} label="Vitórias" color="text-p1" />
         <StatCard icon={<TrendingUp className="w-4 h-4" />} value={profile.losses} label="Derrotas" color="text-p2" />
         <StatCard icon={<Award className="w-4 h-4" />} value={profile.draws} label="Empates" color="text-muted-foreground" />
@@ -147,7 +147,7 @@ export function ProfileScreen() {
 
       {/* Conteúdo da tab */}
       {tab === 'history' && (
-        <div className="space-y-2">
+        <div className="grid gap-2 lg:grid-cols-2">
           {profile.matches.length === 0 ? (
             <GameCard className="p-8 text-center">
               <History className="w-10 h-10 mx-auto mb-3 text-muted-foreground" />
@@ -213,7 +213,7 @@ export function ProfileScreen() {
 
       {tab === 'achievements' && (
         <div className="space-y-2">
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
             {profile.achievements.map((a) => (
               <GameCard
                 key={a.id}

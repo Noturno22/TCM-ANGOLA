@@ -1437,3 +1437,46 @@ Stage Summary:
 Unresolved issues / próximas fases:
 - BitPay não processa dinheiro real até à certificação EMIS; AppyPay continua bloqueado pelo NIF empresarial (GUE/AGT).
 - WiPay/Stripe continuam stubs (PROPOSTAS).
+
+---
+Task ID: exact-stake-wagers
+Agent: Main Builder (unidades delegadas em paralelo)
+Task: Economia online por stake exato, mínimo 100 KZ, liquidação auditada e documentada
+
+Work Log:
+- Criada `supabase/migrations/0018_exact_stake_wagers.sql`: `min_match_stake()` = 100; colunas `match_queue.stake`, `matches.stakes_held`, `matches.result_reason`, `matches.verified_at`, `matches.approved_by`; tabela append-only `match_settlements`.
+- `join_matchmaking(text, integer)` mantém compatibilidade com `join_matchmaking(text)`, reembolsa fila anterior, aplica gate 18+ e pareia apenas stakes iguais; cria partida com escrow (`stakes_held = true`).
+- `finish_match`/`submit_move`/`resign_match`/`claim_timeout` passam a gravar `result_reason`; `_verify_match_history(uuid)` reconstrói o histórico e valida jogadas, turnos, finais e posição antes de liquidar; `_settle_match(uuid)` faz zero-sum, Elo/XP e auditoria.
+- Unidades em paralelo: cliente/UI web, cliente/UI mobile, Edge Function `submit-move`, testes + `docs/ECONOMIA_APOSTAS.md`, sincronização de `supabase/sql/setup-complete.sql`.
+- Docs actualizados nesta ronda: `DECISIONS.md` I23 e `PROGRESS.md` F6.
+
+Stage Summary:
+- Em integração: aguardar conclusão das unidades delegadas e revisar diff completo antes de validar.
+
+Unresolved issues / próximas fases:
+- Validar SQL sem Supabase CLI disponível na máquina (`supabase CLI not on PATH`).
+- Rodar `bun run typecheck`, `bun run test`, `bun run lint` e rever trabalho unrelated já presente no worktree.
+
+---
+Task ID: database-plan-fase2
+Agent: Main Builder
+Task: Fase 2 do docs/DATABASE_PLAN.md — backend em wkzjdcnxxkcyxbfylrmx
+
+Work Log:
+- `bun run sync:engine` (motor -> `supabase/functions/_shared/engine.ts`).
+- Deploy das 8 Edge Functions em `wkzjdcnxxkcyxbfylrmx` (`psp-webhook` e `payout-webhook` com `--no-verify-jwt`); gate HTTP: 401 nas 5 com JWT, 400 nos webhooks, nenhum 404.
+- Secrets: `REAL_MONEY_ENABLED=true`, `PAYOUTS_ENABLED=true`, `ADMIN_EMAILS=...` (lista do worklog anterior) via CLI; `SEND_SMS_HOOK_SECRET` gerado (prefixo `SUPABASE_` e reservado na CLI e na Management API).
+- Env vars: `.env.local` e `apps/mobile/.env` apontam para `https://wkzjdcnxxkcyxbfylrmx.supabase.co` com a publishable key nova `sb_publishable_1_b8O...` (obtida pela Management API); espelhados `NEXT_PUBLIC_REAL_MONEY_ENABLED/PAYOUTS_ENABLED/ADMIN_EMAILS`.
+- Auth via Management API `PATCH /config/auth`: Google ligado (client id/secret copiados do projeto anterior), `site_url=http://localhost:3000`, `uri_allow_list=http://localhost:3000/auth/callback,mobile://auth/callback`.
+- Smoke: utilizador admin criado -> trigger criou `profiles` + `accounts` (AOA); removido de seguido.
+- `supabase/migrations/0020_accounts_user_cascade.sql`: FK `accounts.user_id` `ON DELETE RESTRICT` -> `CASCADE` (o delete de utilizador falhava com 500). Gate: delete via GoTrue admin OK e 0/0/0 nas 3 tabelas (`scripts/smoke-cascade.ps1`).
+- `send-sms-hook`: env var renomeada `SUPABASE_AUTH_HOOK_SECRET` -> `SEND_SMS_HOOK_SECRET` (README, `.env.example`, `DATABASE_PLAN.md`); redeploy com `--no-verify-jwt`; assinatura validada (401 sem assinatura / 400 com assinatura valida).
+- Docs: `RELEASE.md` com o novo ref (15 ocorrencias, 0 antigos); checklist da Fase 2 em `DATABASE_PLAN.md` marcado.
+
+Stage Summary:
+- Fase 2 executada; gates de deploy, secrets, env, auth e smoke passaram. `tsc` (raiz + mobile) e `lint` limpos.
+
+Unresolved issues / proximas fases:
+- Google Cloud Console: adicionar `https://wkzjdcnxxkcyxbfylrmx.supabase.co/auth/v1/callback` aos Authorized redirect URIs (bloqueia login Google).
+- SMS hook: faltam `WHATSAPP_PHONE_NUMBER_ID`/`WHATSAPP_ACCESS_TOKEN`/`WHATSAPP_TEMPLATE_NAME` e ativar o hook no dashboard.
+- PSPs: sem `APPYPAY_*`/`BITPAY_*` (mock ativo por omissão).

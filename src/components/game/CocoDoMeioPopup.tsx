@@ -79,8 +79,8 @@ export function CocoDoMeioPopup({
                 'rounded-2xl border-2 border-[#f5b426]/85 px-5 py-2',
                 'bg-[#060d09]/90 backdrop-blur-sm',
                 'shadow-[0_0_18px_rgba(245,180,38,0.45),inset_0_0_12px_rgba(245,180,38,0.12)]',
-                'font-display text-lg leading-none tracking-wide text-gold',
-                'text-center whitespace-nowrap',
+                'font-display text-lg leading-tight tracking-wide text-gold',
+                'max-w-full text-center text-balance',
               )}
             >
               {msg}

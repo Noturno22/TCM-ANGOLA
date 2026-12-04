@@ -1,6 +1,7 @@
 {
   "build": {
     "development": {
+      "bun": "1.4.5",
       "developmentClient": true,
       "distribution": "internal",
       "android": {
@@ -8,12 +9,17 @@
       }
     },
     "preview": {
+      "bun": "1.4.5",
       "distribution": "internal",
+      "channel": "preview",
       "android": {
         "buildType": "apk"
       }
     },
-    "production": {}
+    "production": {
+      "bun": "1.4.5",
+      "channel": "production"
+    }
   },
   "submit": {
     "production": {}

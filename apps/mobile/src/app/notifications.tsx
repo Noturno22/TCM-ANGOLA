@@ -25,6 +25,7 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { GameButton, GameCard } from '@/components/game/ui';
 import { TiraScreen } from '@/components/tira';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
+import { useT } from '@/lib/i18n/hook';
 import type { AppNotification, NotificationKind } from '@/lib/online/notifications';
 import { useAuth } from '@/store/auth';
 import { useNotifications } from '@/store/notifications';
@@ -72,21 +73,26 @@ function destinationFor(n: AppNotification): string {
   return '/';
 }
 
-function relativeTime(iso: string): string {
+function relativeTime(
+  iso: string,
+  t: (key: never, vars?: Record<string, string | number>) => string,
+  lang: string,
+): string {
   const then = Date.parse(iso);
   if (Number.isNaN(then)) return '';
   const diff = Date.now() - then;
   const min = Math.floor(diff / 60_000);
-  if (min < 1) return 'agora';
-  if (min < 60) return `há ${min} min`;
+  if (min < 1) return t('time.now' as never);
+  if (min < 60) return t('time.minutes' as never, { n: min });
   const h = Math.floor(min / 60);
-  if (h < 24) return `há ${h} h`;
+  if (h < 24) return t('time.hours' as never, { n: h });
   const d = Math.floor(h / 24);
-  if (d < 7) return `há ${d} d`;
-  return new Date(then).toLocaleDateString('pt-PT');
+  if (d < 7) return t('time.days' as never, { n: d });
+  return new Date(then).toLocaleDateString(lang);
 }
 
 export default function NotificationsScreen() {
+  const { t, lang } = useT();
   const isAuthed = useAuth((s) => Boolean(s.user));
 
   const loaded = useNotifications((s) => s.loaded);
@@ -145,7 +151,7 @@ export default function NotificationsScreen() {
               color: colors.text,
             }}
           >
-            NOTIFICAÇÕES
+            {t('nav.notifications').toUpperCase()}
           </Text>
           <Text
             style={{
@@ -155,7 +161,7 @@ export default function NotificationsScreen() {
               fontFamily: typography.fontFamily.body,
             }}
           >
-            Resultados, pedidos de amizade e torneios.
+            {t('notifications.subtitle')}
           </Text>
         </View>
         {canUse && unread > 0 ? (
@@ -175,7 +181,7 @@ export default function NotificationsScreen() {
                   fontFamily: typography.fontFamily.body,
                 }}
               >
-                Ler todas
+                {t('notifications.mark_all')}
               </Text>
             </View>
           </GameButton>
@@ -209,7 +215,7 @@ export default function NotificationsScreen() {
             fontFamily: typography.fontFamily.body,
           }}
         >
-          {canUse ? 'A sincronizar. As notificações novas aparecem aqui em tempo real.' : 'Inicia sessão para usar notificações. Precisas de uma conta para as receber.'}
+          {canUse ? t('notifications.syncing') : t('notifications.signin')}
         </Text>
       </View>
 
@@ -223,7 +229,7 @@ export default function NotificationsScreen() {
             fontFamily: typography.fontFamily.body,
           }}
         >
-          {unread} por ler
+          {t('notifications.unread', { n: unread })}
         </Text>
       ) : null}
 
@@ -244,9 +250,9 @@ export default function NotificationsScreen() {
           >
             {canUse
               ? loaded
-                ? 'Ainda não tens notificações.'
-                : 'A carregar notificações…'
-              : 'Inicia sessão para ver as tuas notificações.'}
+                ? t('notifications.empty')
+                : t('notifications.loading')
+              : t('notifications.signin_view')}
           </Text>
           {loading ? (
             <ActivityIndicator size="small" color={colors.textMuted} style={{ marginTop: spacing[3] }} />
@@ -330,13 +336,13 @@ export default function NotificationsScreen() {
                         fontFamily: typography.fontFamily.body,
                       }}
                     >
-                      {relativeTime(n.createdAt)}
+                      {relativeTime(n.createdAt, t as never, lang)}
                     </Text>
                   </View>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Apagar notificação"
+                  accessibilityLabel={t('notifications.delete')}
                   onPress={() => void remove(n.id)}
                   style={{
                     width: 48,

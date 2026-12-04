@@ -1,8 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Button as ShadButton } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { NeonFrame } from '@/components/game/NeonFrame';
 import { cn } from '@/lib/utils';
 import { Crown, Coins, User, Bot } from 'lucide-react';
 import { playSound } from '@/lib/sound';
@@ -11,14 +10,24 @@ import { playSound } from '@/lib/sound';
 // `gold` é o acento de marca. `p1`/`p2` são semânticos das peças do jogo.
 type GameVariant = 'primary' | 'p1' | 'p2' | 'gold' | 'orange' | 'outline' | 'ghost';
 
-const variantClasses: Record<GameVariant, string> = {
-  primary: 'bg-gold text-primary-foreground hover:brightness-105 shadow-md-clean',
-  gold: 'bg-gold text-primary-foreground hover:brightness-105 shadow-md-clean',
-  p1: 'bg-p1 text-white hover:brightness-105 shadow-md-clean',
-  p2: 'bg-p2 text-white hover:brightness-105 shadow-md-clean',
-  orange: 'bg-orange text-primary-foreground hover:brightness-105 shadow-md-clean',
-  outline: 'border-2 border-gold/60 bg-surface text-foreground hover:bg-gold/10 hover:border-gold',
-  ghost: 'bg-surface-2 text-foreground hover:bg-gold/15 hover:text-gold border border-border',
+const frameVariants: Record<GameVariant, { border: string; fill: string; glow: boolean }> = {
+  primary: { border: 'var(--gold)', fill: 'var(--gold)', glow: true },
+  gold: { border: 'var(--gold)', fill: 'var(--gold)', glow: true },
+  p1: { border: 'var(--p1)', fill: 'var(--p1)', glow: true },
+  p2: { border: 'var(--p2)', fill: 'var(--p2)', glow: true },
+  orange: { border: 'var(--orange)', fill: 'var(--orange)', glow: true },
+  outline: { border: 'var(--neon-dim)', fill: 'var(--neon-fill)', glow: false },
+  ghost: { border: 'var(--neon-dim)', fill: 'var(--surface-2)', glow: false },
+};
+
+const textVariants: Record<GameVariant, string> = {
+  primary: 'text-primary-foreground',
+  gold: 'text-primary-foreground',
+  p1: 'text-white',
+  p2: 'text-white',
+  orange: 'text-primary-foreground',
+  outline: 'text-foreground',
+  ghost: 'text-foreground',
 };
 
 type GameButtonProps = React.ComponentProps<'button'> & {
@@ -30,25 +39,34 @@ export function GameButton({
   className,
   children,
   onClick,
+  disabled,
+  type,
   ...props
 }: GameButtonProps) {
+  const frame = frameVariants[variant];
   return (
-    <ShadButton
-      variant="default"
-      className={cn(
-        'h-12 px-6 rounded-xl font-semibold text-base-sm transition-all',
-        'active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none',
-        variantClasses[variant],
-        className,
-      )}
-      onClick={(e) => {
-        if (!props.disabled) playSound('click');
-        onClick?.(e);
-      }}
+    <NeonFrame
       {...props}
+      type={type}
+      cut={10}
+      pad={0}
+      borderColor={frame.border}
+      fill={frame.fill}
+      glow={frame.glow}
+      disabled={disabled}
+      className={cn('w-fit max-w-full transition-transform active:scale-[0.98] hover:brightness-110', className)}
+      contentClassName={cn(
+        'flex h-full w-full items-center justify-center gap-2 px-6 font-semibold text-[15.75px]',
+        textVariants[variant],
+      )}
+      onClick={(event) => {
+        if (disabled) return;
+        playSound('click');
+        onClick?.(event);
+      }}
     >
       {children}
-    </ShadButton>
+    </NeonFrame>
   );
 }
 
@@ -57,21 +75,38 @@ export function GameCard({
   className,
   children,
   glow,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement> & { glow?: 'p1' | 'p2' | 'gold' | null }) {
+  id,
+  title,
+  tabIndex,
+  role,
+  'aria-label': ariaLabel,
+  'aria-hidden': ariaHidden,
+  'data-testid': dataTestId,
+  pad = 16,
+}: React.HTMLAttributes<HTMLDivElement> & {
+  glow?: 'p1' | 'p2' | 'gold' | null;
+  pad?: number;
+  'data-testid'?: string;
+}) {
+  const border = glow ? `var(--${glow})` : 'var(--neon-quiet)';
   return (
-    <Card
-      className={cn(
-        'relative rounded-2xl bg-card border border-border overflow-hidden',
-        glow === 'p1' && 'border-p1/35',
-        glow === 'p2' && 'border-p2/35',
-        glow === 'gold' && 'border-gold/35',
-        className,
-      )}
-      {...props}
+    <NeonFrame
+      id={id}
+      title={title}
+      tabIndex={tabIndex}
+      role={role}
+      aria-label={ariaLabel}
+      aria-hidden={ariaHidden}
+      data-testid={dataTestId}
+      cut={12}
+      pad={pad}
+      borderColor={border}
+      glow={Boolean(glow)}
+      className="w-full max-w-full"
+      contentClassName={className}
     >
       {children}
-    </Card>
+    </NeonFrame>
   );
 }
 
@@ -79,25 +114,57 @@ export function GameCard({
 export function BalancePill({
   coins,
   onClick,
+  compact = false,
+  frame = 'rounded',
 }: {
   coins: number;
   onClick?: () => void;
+  compact?: boolean;
+  frame?: 'rounded' | 'neon';
 }) {
+  const label = `Saldo: ${coins} Kwanza. Abrir carteira.`;
+  const content = (
+    <>
+      <Coins className="w-4 h-4 text-gold shrink-0" />
+      <span className={cn('font-semibold text-foreground tabular-nums truncate min-w-0', compact ? 'text-xs sm:text-sm' : 'text-sm')}>
+        {coins.toLocaleString('pt-PT')}
+      </span>
+      <span className={cn('text-muted-foreground font-medium shrink-0', compact ? 'text-[11px] sm:text-[12px]' : 'text-[12px]')}>KZ</span>
+      <span className="ml-0.5 w-6 h-6 rounded-full bg-gold text-primary-foreground flex items-center justify-center text-base font-bold leading-none shrink-0">
+        +
+      </span>
+    </>
+  );
+
+  if (frame === 'neon') {
+    return (
+      <NeonFrame
+        cut={10}
+        pad={0}
+        onClick={onClick}
+        aria-label={label}
+        className="w-fit max-w-full"
+        contentClassName={cn(
+          'flex items-center gap-2 pl-3 pr-1.5 py-1.5 min-h-11',
+          compact && 'gap-1.5 pl-2.5 py-1',
+        )}
+      >
+        {content}
+      </NeonFrame>
+    );
+  }
+
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-2 rounded-full bg-surface-2 border border-border pl-3 pr-1.5 py-2 hover:bg-surface transition-colors min-h-12"
-      aria-label={`Saldo: ${coins} Kwanza. Abrir carteira.`}
+      className={cn(
+        'flex items-center rounded-full bg-surface-2 border border-border hover:bg-surface transition-colors min-h-11 sm:min-h-12 max-w-full',
+        compact ? 'gap-1.5 pl-2.5 pr-1 py-1.5 sm:gap-2 sm:pl-3 sm:pr-1.5 sm:py-2' : 'gap-2 pl-3 pr-1.5 py-2',
+      )}
+      aria-label={label}
     >
-      <Coins className="w-4 h-4 text-gold" />
-      <span className="text-sm font-semibold text-foreground tabular-nums">
-        {coins.toLocaleString('pt-PT')}
-      </span>
-      <span className="text-[12px] text-muted-foreground font-medium">KZ</span>
-      <span className="ml-0.5 w-6 h-6 rounded-full bg-gold text-primary-foreground flex items-center justify-center text-base font-bold leading-none">
-        +
-      </span>
+      {content}
     </button>
   );
 }

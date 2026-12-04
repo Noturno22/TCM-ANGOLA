@@ -1,21 +1,12 @@
 import { isGameOver, type GameState, type Move, type Square } from '@tira/engine';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  Check,
-  ChevronRight,
-  Flag,
-  Frown,
-  Lightbulb,
-  RefreshCw,
-  Target,
-  Trophy,
-  X,
-} from 'lucide-react-native';
+import { Check, Flag, Lightbulb, RefreshCw, Target, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Board } from '@/components/board/Board';
 import { CocoDoMeioPopup } from '@/components/game/CocoDoMeioPopup';
+import { GameOverOverlay } from '@/components/game/GameOverOverlay';
 import { GameButton, GameCard } from '@/components/game/ui';
 import { TiraHeading, TiraScreen, TiraText, alpha } from '@/components/tira';
 import { getCampaignLevel, type CampaignLevel } from '@/content';
@@ -25,6 +16,7 @@ import type { I18nKey, I18nVars } from '@/lib/i18n';
 import { useT } from '@/lib/i18n/hook';
 import { useCampaign } from '@/store/campaign';
 import { useProfile } from '@/store/profile';
+import { useSettings } from '@/store/settings';
 import {
   boardGeometry,
   colors,
@@ -65,6 +57,7 @@ function objectiveText(level: CampaignLevel, t: Translate): string {
 
 export default function CampaignPlayScreen() {
   const { t } = useT();
+  const reduceMotion = useSettings((s) => s.reduceMotion);
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const addCoins = useProfile((s) => s.addCoins);
@@ -240,17 +233,63 @@ export default function CampaignPlayScreen() {
         <>
           <CocoDoMeioPopup active={!gameEnded && isTrappedInMiddle(state)} />
           {result ? (
-            <ResultOverlay
-              level={level}
-              success={result === 'success'}
-              hasNext={hasNext}
-              state={state}
-              lastMove={lastMove}
-              hasWinningLine={hasWinningLine}
-              boardSize={resultBoardSize}
-              onNext={handleNext}
-              onRestart={handleRestart}
-              onBack={() => router.replace('/campaign')}
+            <GameOverOverlay
+              variant={result === 'success' ? 'win' : 'loss'}
+              title={t(result === 'success' ? 'campaign_play.complete' : 'campaign_play.fail')}
+              subtitle={t(
+                result === 'success' ? 'campaign_play.reward_line' : 'campaign_play.fail.desc',
+                { reward: level.reward },
+              )}
+              stats={[{ label: t('game.end.stat.moves'), value: String(moveCount) }]}
+              rewards={
+                result === 'success'
+                  ? [{ kind: 'coins', label: t('game.end.reward.coins'), amount: level.reward }]
+                  : undefined
+              }
+              boardLabel={hasWinningLine ? 'Como foi a vitória' : 'Posição final'}
+              board={
+                <Board
+                  state={state}
+                  selectedSquare={null}
+                  legalMoves={[]}
+                  lastMove={lastMove}
+                  size={resultBoardSize}
+                />
+              }
+              note={
+                lastMove
+                  ? `Última jogada: casa ${lastMove.from} → casa ${lastMove.to}`
+                  : 'Nenhuma linha foi completada.'
+              }
+              actions={
+                result === 'success'
+                  ? [
+                      {
+                        label: t(hasNext ? 'campaign_play.next' : 'campaign_play.finish'),
+                        onPress: handleNext,
+                        tone: 'primary' as const,
+                      },
+                      {
+                        label: t('campaign_play.again'),
+                        onPress: handleRestart,
+                        tone: 'outline' as const,
+                      },
+                    ]
+                  : [
+                      {
+                        label: t('campaign_play.retry'),
+                        onPress: handleRestart,
+                        tone: 'primary' as const,
+                      },
+                      {
+                        label: t('campaign_play.back'),
+                        onPress: () => router.replace('/campaign'),
+                        tone: 'outline' as const,
+                      },
+                    ]
+              }
+              reduceMotion={reduceMotion}
+              confetti={result === 'success'}
             />
           ) : null}
         </>
@@ -406,221 +445,3 @@ export default function CampaignPlayScreen() {
   );
 }
 
-function ResultOverlay({
-  level,
-  success,
-  hasNext,
-  state,
-  lastMove,
-  hasWinningLine,
-  boardSize,
-  onNext,
-  onRestart,
-  onBack,
-}: {
-  level: CampaignLevel;
-  success: boolean;
-  hasNext: boolean;
-  state: GameState;
-  lastMove: Move | null;
-  hasWinningLine: boolean;
-  boardSize: number;
-  onNext: () => void;
-  onRestart: () => void;
-  onBack: () => void;
-}) {
-  const { t } = useT();
-  return (
-    <View
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        zIndex: 50,
-        backgroundColor: alpha(colors.bg, 0.95),
-      }}
-    >
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{
-          flexGrow: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: spacing[4],
-        }}
-      >
-        <GameCard
-          glow={success ? 'gold' : undefined}
-          style={{
-            width: '100%',
-            maxWidth: 420,
-            padding: spacing[5],
-            borderColor: success
-              ? alpha(colors.p1, 0.4)
-              : alpha(colors.p2, 0.4),
-          }}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: spacing[3],
-              marginBottom: spacing[3],
-            }}
-          >
-            <View
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: radii.cardLg,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: success
-                  ? alpha(colors.gold, 0.15)
-                  : alpha(colors.p2, 0.15),
-              }}
-            >
-              {success ? (
-                <Trophy size={28} color={colors.gold} />
-              ) : (
-                <Frown size={28} color={colors.p2} />
-              )}
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <TiraHeading
-                level="display"
-                color={success ? 'p1' : 'p2'}
-                numberOfLines={2}
-                style={[
-                  { letterSpacing: 0.844, lineHeight: 33.75 },
-                  success
-                    ? {
-                        textShadowColor: alpha(colors.gold, 0.5),
-                        textShadowRadius: 12,
-                      }
-                    : null,
-                ]}
-              >
-                {success
-                  ? t('campaign_play.complete')
-                  : t('campaign_play.fail')}
-              </TiraHeading>
-              <TiraText
-                size="xs"
-                variant="muted"
-                style={{ marginTop: spacing[1] }}
-              >
-                {success
-                  ? t('campaign_play.reward_line', { reward: level.reward })
-                  : t('campaign_play.fail.desc')}
-              </TiraText>
-            </View>
-          </View>
-
-          <View
-            style={{
-              borderRadius: radii.xl,
-              borderWidth: 1,
-              borderColor: alpha(colors.white, 0.06),
-              backgroundColor: alpha(colors.surfaceAlt, 0.6),
-              padding: spacing[3],
-            }}
-          >
-            <TiraText
-              style={{
-                fontSize: 10,
-                letterSpacing: 1.2,
-                textTransform: 'uppercase',
-                color: colors.textMuted,
-                marginBottom: spacing[2],
-              }}
-            >
-              {hasWinningLine ? 'Como foi a vitória' : 'Posição final'}
-            </TiraText>
-            <View style={{ alignItems: 'center' }}>
-              <Board
-                state={state}
-                selectedSquare={null}
-                legalMoves={[]}
-                lastMove={lastMove}
-                size={boardSize}
-              />
-            </View>
-          </View>
-
-          <TiraText
-            size="xs"
-            variant="muted"
-            align="center"
-            style={{ marginTop: spacing[3], marginBottom: spacing[4] }}
-          >
-            {lastMove
-              ? `Última jogada: casa ${lastMove.from} → casa ${lastMove.to}`
-              : 'Nenhuma linha foi completada.'}
-          </TiraText>
-
-          <View style={{ gap: spacing[2] }}>
-            {success ? (
-              <>
-                <GameButton
-                  variant="p1"
-                  style={{ width: '100%' }}
-                  onPress={onNext}
-                >
-                  <ChevronRight size={16} color={colors.white} />
-                  <TiraText
-                    size="sm"
-                    weight="semibold"
-                    style={{ color: colors.white }}
-                  >
-                    {hasNext
-                      ? t('campaign_play.next')
-                      : t('campaign_play.finish')}
-                  </TiraText>
-                </GameButton>
-                <GameButton
-                  variant="outline"
-                  style={{ width: '100%' }}
-                  onPress={onRestart}
-                >
-                  <RefreshCw size={16} color={colors.text} />
-                  <TiraText size="sm" weight="semibold">
-                    {t('campaign_play.again')}
-                  </TiraText>
-                </GameButton>
-              </>
-            ) : (
-              <>
-                <GameButton
-                  variant="p1"
-                  style={{ width: '100%' }}
-                  onPress={onRestart}
-                >
-                  <RefreshCw size={16} color={colors.white} />
-                  <TiraText
-                    size="sm"
-                    weight="semibold"
-                    style={{ color: colors.white }}
-                  >
-                    {t('campaign_play.retry')}
-                  </TiraText>
-                </GameButton>
-                <GameButton
-                  variant="outline"
-                  style={{ width: '100%' }}
-                  onPress={onBack}
-                >
-                  <TiraText size="sm" weight="semibold">
-                    {t('campaign_play.back')}
-                  </TiraText>
-                </GameButton>
-              </>
-            )}
-          </View>
-        </GameCard>
-      </ScrollView>
-    </View>
-  );
-}

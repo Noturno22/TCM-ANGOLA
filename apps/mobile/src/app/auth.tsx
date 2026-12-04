@@ -4,11 +4,13 @@
  * Ao autenticar, o layout raiz passa a reconhecer a sessão e o perfil sincroniza
  * os números do servidor. Sem backend/config Google, mostramos um aviso.
  */
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { TiraButton, TiraCard, TiraHeading, TiraScreen, TiraText, alpha } from '@/components/tira';
-import { isGoogleSignInConfigured, isSupabaseConfigured } from '@/lib/supabase';
+import { isOnlineRoute } from '@/lib/authRoutes';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { useT } from '@/lib/i18n/hook';
 import { useAuth } from '@/store/auth';
 import { colors, radii, spacing } from '@/theme';
 
@@ -23,11 +25,30 @@ function goBack(): void {
 }
 
 export default function AuthScreen() {
+  const { next } = useLocalSearchParams<{ next?: string }>();
   const { user, pending, error, info, signInWithEmail, signInWithGoogle, signUpWithEmail, clearError } =
     useAuth();
+  const { t } = useT();
   const [mode, setMode] = useState<Mode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
+  /** Depois de autenticar, retoma a rota online pedida (ou vai para as salas). */
+  const finishAuth = () => {
+    if (typeof next === 'string' && isOnlineRoute(next)) {
+      router.replace(next as never);
+      return;
+    }
+    router.replace('/rooms');
+  };
+
+  /** Retoma a rota online quando a sessão aparece após um redirect externo. */
+  useEffect(() => {
+    if (!user) return;
+    if (typeof next === 'string' && isOnlineRoute(next)) {
+      router.replace(next as never);
+    }
+  }, [user, next]);
 
   const submit = async () => {
     if (!email.trim() || !password || pending) return;
@@ -35,10 +56,7 @@ export default function AuthScreen() {
       mode === 'signin'
         ? await signInWithEmail(email.trim(), password)
         : await signUpWithEmail(email.trim(), password);
-    if (ok) {
-      if (router.canGoBack()) router.back();
-      else router.replace('/');
-    }
+    if (ok) finishAuth();
   };
 
   const switchMode = () => {
@@ -48,24 +66,24 @@ export default function AuthScreen() {
 
   const googleSignIn = async () => {
     const ok = await signInWithGoogle();
-    if (ok) {
-      if (router.canGoBack()) router.back();
-      else router.replace('/');
-    }
+    if (ok) finishAuth();
   };
 
   if (user) {
     return (
-      <TiraScreen title="Conta" showBack>
+      <TiraScreen title={t('settings.account')} showBack>
         <TiraCard glow="p1">
           <View style={{ alignItems: 'center', gap: spacing[3] }}>
             <TiraText style={{ fontSize: 44 }}>✅</TiraText>
-            <TiraHeading level="h3">Sessão iniciada</TiraHeading>
+            <TiraHeading level="h3">{t('auth.signed_in')}</TiraHeading>
             <TiraText size="xs" variant="muted" align="center">
               {user.email ?? user.phone ?? user.id}
             </TiraText>
+            <TiraButton variant="gold" fullWidth onPress={finishAuth}>
+              {t('auth.continue')}
+            </TiraButton>
             <TiraButton variant="outline" fullWidth onPress={() => void useAuth.getState().signOut()}>
-              Terminar sessão
+              {t('auth.sign_out')}
             </TiraButton>
           </View>
         </TiraCard>
@@ -74,7 +92,28 @@ export default function AuthScreen() {
   }
 
   return (
-    <TiraScreen title="Conta" subtitle="Jogar online" showBack>
+    <TiraScreen title={t('settings.account')} subtitle={t('auth.online')} showBack>
+      {next ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            gap: spacing[3],
+            padding: spacing[3],
+            borderRadius: radii.xl,
+            borderWidth: 1,
+            borderColor: alpha(colors.gold, 0.3),
+            backgroundColor: alpha(colors.gold, 0.1),
+          }}
+        >
+          <TiraText size="sm" variant="gold">
+            🔒
+          </TiraText>
+          <TiraText size="xs" variant="gold" style={{ flex: 1 }}>
+            {t('auth.online_requires')}
+          </TiraText>
+        </View>
+      ) : null}
+
       {!isSupabaseConfigured ? (
         <View
           style={{
@@ -91,8 +130,7 @@ export default function AuthScreen() {
             ℹ️
           </TiraText>
           <TiraText size="xs" variant="orange" style={{ flex: 1 }}>
-            Backend não configurado. O modo online fica indisponível, mas podes continuar a jogar
-            offline.
+            {t('auth.backend_off')}
           </TiraText>
         </View>
       ) : null}
@@ -100,29 +138,27 @@ export default function AuthScreen() {
       <TiraCard>
         <View style={{ gap: spacing[4] }}>
           <View style={{ gap: 2 }}>
-            <TiraHeading level="display" style={{ letterSpacing: 0.844, lineHeight: 40.5 }}>{mode === 'signin' ? 'Entrar' : 'Criar conta'}</TiraHeading>
+            <TiraHeading level="display" style={{ letterSpacing: 0.844, lineHeight: 40.5 }}>{mode === 'signin' ? t('welcome.login') : t('welcome.create')}</TiraHeading>
             <TiraText size="xs" variant="muted">
-              {mode === 'signin'
-                ? 'Usa o teu email e palavra-passe.'
-                : 'Cria conta para jogar online e ganhar moedas virtuais (KZ).'}
+              {mode === 'signin' ? t('auth.signin_hint') : t('auth.signup_hint')}
             </TiraText>
           </View>
 
           <TiraButton
             variant="outline"
             fullWidth
-            disabled={pending || !isSupabaseConfigured || !isGoogleSignInConfigured}
+            disabled={pending || !isSupabaseConfigured}
             onPress={() => void googleSignIn()}
           >
-            {pending ? 'A processar…' : 'Continuar com Google'}
+            {pending ? t('auth.processing') : t('auth.google')}
           </TiraButton>
 
           <TiraText size="xs" variant="muted" align="center">
-            ou
+            {t('auth.or')}
           </TiraText>
 
           <Field
-            label="Email"
+            label={t('auth.email')}
             value={email}
             onChangeText={(v) => {
               setEmail(v);
@@ -131,10 +167,10 @@ export default function AuthScreen() {
             keyboardType="email-address"
             autoCapitalize="none"
             autoComplete="email"
-            placeholder="tu@exemplo.com"
+            placeholder={t('auth.email_ph')}
           />
           <Field
-            label="Palavra-passe"
+            label={t('auth.password')}
             value={password}
             onChangeText={(v) => {
               setPassword(v);
@@ -142,7 +178,7 @@ export default function AuthScreen() {
             }}
             secureTextEntry
             autoCapitalize="none"
-            placeholder="mínimo 6 caracteres"
+            placeholder={t('auth.password_ph')}
           />
 
           {error ? (
@@ -162,21 +198,21 @@ export default function AuthScreen() {
             disabled={!email.trim() || !password || pending || !isSupabaseConfigured}
             onPress={() => void submit()}
           >
-            {pending ? 'A processar…' : mode === 'signin' ? 'Entrar' : 'Criar conta'}
+            {pending ? t('auth.processing') : mode === 'signin' ? t('welcome.login') : t('welcome.create')}
           </TiraButton>
 
           <TiraButton variant="ghost" fullWidth onPress={switchMode}>
-            {mode === 'signin' ? 'Não tens conta? Cria uma' : 'Já tens conta? Entra'}
+            {mode === 'signin' ? t('auth.to_signup') : t('auth.to_signin')}
           </TiraButton>
         </View>
       </TiraCard>
 
       <TiraButton variant="outline" fullWidth onPress={goBack}>
-        Continuar offline
+        {t('auth.offline')}
       </TiraButton>
 
       <TiraText size="xs" variant="muted" align="center">
-        Moeda virtual (KZ) apenas para entretenimento — nunca dinheiro real.
+        {t('auth.virtual_note')}
       </TiraText>
     </TiraScreen>
   );

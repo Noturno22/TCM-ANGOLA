@@ -15,6 +15,7 @@ import {
   isGameOver,
   validateMove,
   type Cell,
+  type GameEvent,
   type GameState,
   type MoveErrorCode,
   type PlayerId,
@@ -28,7 +29,33 @@ const corsHeaders = {
 };
 
 const MATCH_COLUMNS =
-  'id, room_id, stake, status, p1_id, p2_id, turn, board, move_count, pos_counts, winner, win_line, time_per_turn, turn_started_at, settled, created_at, updated_at';
+  'id, room_id, stake, stakes_held, status, p1_id, p2_id, turn, board, move_count, pos_counts, winner, win_line, result_reason, time_per_turn, turn_started_at, settled, created_at, updated_at';
+
+type ResultReason = 'LINE' | 'REPETITION' | 'NO_MOVES' | 'RESIGN' | 'TIMEOUT' | 'DISCONNECT';
+
+function assertNever(value: never): never {
+  throw new Error(`Evento de jogo desconhecido: ${String(value)}`);
+}
+
+function resultReasonFromEvents(events: readonly GameEvent[]): ResultReason | null {
+  for (const event of events) {
+    switch (event.type) {
+      case 'WIN':
+        return 'LINE';
+      case 'DRAW_BY_REPETITION':
+        return 'REPETITION';
+      case 'NO_MOVES':
+        return event.outcome === 'lose' ? 'NO_MOVES' : null;
+      case 'MOVE_APPLIED':
+      case 'TURN_CHANGED':
+      case 'THREAT_CREATED':
+        continue;
+      default:
+        return assertNever(event);
+    }
+  }
+  return null;
+}
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -144,8 +171,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const validation = validateMove(state, { from: from as Square, to: to as Square });
   if (!validation.ok) return json({ error: mapMoveError(validation.code) }, 400);
 
-  const { state: next } = applyMove(state, { from: from as Square, to: to as Square });
+  const { state: next, events } = applyMove(state, { from: from as Square, to: to as Square });
   const finished = isGameOver(next);
+  const resultReason = resultReasonFromEvents(events);
+  if (finished && !resultReason) return json({ error: 'result_reason_missing' }, 500);
 
   const nowIso = new Date().toISOString();
   const { data: updated, error: updateError } = await admin
@@ -156,6 +185,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       status: finished ? 'finished' : 'active',
       winner: finished ? next.winner ?? 'draw' : null,
       win_line: next.winningLine ?? null,
+      result_reason: resultReason,
       move_count: next.moveCount,
       pos_counts: next.positionCounts,
       turn_started_at: nowIso,

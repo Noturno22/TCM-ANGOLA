@@ -9,11 +9,13 @@
  */
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, useWindowDimensions, View } from 'react-native';
-import { getLegalMoves, isGameOver, type Move, type Square } from '@tira/engine';
+import { getLegalMoves, isGameOver, type Move, type Square, type Threat } from '@tira/engine';
 import { Board } from '@/components/board/Board';
 import { CocoDoMeioPopup } from '@/components/game/CocoDoMeioPopup';
+import { GameOverOverlay } from '@/components/game/GameOverOverlay';
+import { MatchChat } from '@/components/game/MatchChat';
 import {
   TiraButton,
   TiraCard,
@@ -23,29 +25,24 @@ import {
   alpha,
 } from '@/components/tira';
 import { isTrappedInMiddle } from '@/lib/cocoDoMeio';
+import { useT } from '@/lib/i18n/hook';
 import { playSound } from '@/lib/sound';
 import { fetchUsernames } from '@/lib/online/rooms';
 import {
+  matchErrorMessage,
   matchToGameState,
   potForStake,
   sideForUser,
   timeLeftSeconds,
-  type MoveErrorCode,
 } from '@/lib/online/match';
 import { useAuth } from '@/store/auth';
 import { useMatch } from '@/store/match';
+import { useSettings } from '@/store/settings';
 import { boardGeometry, colors, radii, spacing, type ColorToken } from '@/theme';
 
-const ERROR_MESSAGES: Partial<Record<MoveErrorCode | 'unknown', string>> = {
-  not_your_turn: 'Não é a tua vez.',
-  turn_expired: 'O teu tempo esgotou.',
-  destination_occupied: 'Casa ocupada.',
-  path_blocked: 'Caminho bloqueado.',
-  not_your_piece: 'Essa peça não é tua.',
-  not_enough_coins: 'Moedas insuficientes.',
-  age_restricted: 'Só para maiores de 18 anos (com data de nascimento confirmada).',
-  unknown: 'Não foi possível concluir. Tenta novamente.',
-};
+/** Props vazias estáveis do `Board` — evitam re-render memoizado a cada tick do relógio. */
+const EMPTY_MOVES: readonly Move[] = [];
+const EMPTY_THREATS: readonly Threat[] = [];
 
 function goBack(): void {
   if (router.canGoBack()) {
@@ -56,6 +53,8 @@ function goBack(): void {
 }
 
 export default function MatchScreen() {
+  const { t } = useT();
+  const reduceMotion = useSettings((s) => s.reduceMotion);
   const userId = useAuth((s) => s.user?.id ?? null);
   const {
     enabled,
@@ -75,6 +74,7 @@ export default function MatchScreen() {
   const [selected, setSelected] = useState<Square | null>(null);
   const [now, setNow] = useState(Date.now());
   const [oppName, setOppName] = useState<string | null>(null);
+  const claimKeyRef = useRef<string | null>(null);
 
   const mySide = match ? sideForUser(match, userId) : null;
   const state = useMemo(() => (match ? matchToGameState(match) : null), [match]);
@@ -92,6 +92,15 @@ export default function MatchScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
 
+  /* Polling de segurança enquanto se espera adversário (Realtime pode atrasar). */
+  useEffect(() => {
+    if (!enabled || !queued || match) return;
+    const id = setInterval(() => {
+      void loadActiveMatch();
+    }, 3000);
+    return () => clearInterval(id);
+  }, [enabled, queued, match, loadActiveMatch]);
+
   /* Relógio do turno. */
   useEffect(() => {
     if (!match || match.status !== 'active' || match.timePerTurn <= 0) return;
@@ -102,12 +111,18 @@ export default function MatchScreen() {
   /* Reclama timeout quando o adversário deixa o relógio expirar. */
   const timeLeft = match ? timeLeftSeconds(match, now) : 0;
   useEffect(() => {
-    if (!match || match.status !== 'active' || match.timePerTurn <= 0) return;
-    if (timeLeft > 0) return;
-    if (match.turn === mySide) return;
+    const claimKey =
+      match && match.status === 'active' && match.timePerTurn > 0 && timeLeft <= 0 && match.turn !== mySide
+        ? `${match.id}:${match.turnStartedAt}`
+        : null;
+    if (claimKey === null) {
+      claimKeyRef.current = null;
+      return;
+    }
+    if (claimKeyRef.current === claimKey) return;
+    claimKeyRef.current = claimKey;
     void claimTimeout();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, match, mySide]);
+  }, [timeLeft, match, mySide, claimTimeout]);
 
   /* Nome do adversário. */
   const oppId =
@@ -165,10 +180,13 @@ export default function MatchScreen() {
     [state, gameOver, mySide, selected, playMove],
   );
 
-  const legalMoves: Move[] =
-    state && selected && mySide
-      ? getLegalMoves(state, mySide).filter((m) => m.from === selected)
-      : [];
+  const legalMoves: readonly Move[] = useMemo(
+    () =>
+      state && selected && mySide
+        ? getLegalMoves(state, mySide).filter((m) => m.from === selected)
+        : EMPTY_MOVES,
+    [state, selected, mySide],
+  );
 
   const confirmLeave = () => {
     if (match && match.status === 'active') {
@@ -221,10 +239,15 @@ export default function MatchScreen() {
           <View style={{ alignItems: 'center', gap: spacing[3] }}>
             <ActivityIndicator size="large" color={colors.gold} />
             <TiraHeading level="h3" style={{ fontSize: 22.5, letterSpacing: 0.5625, lineHeight: 31.5 }}>À procura de adversário…</TiraHeading>
+            <TiraText size="sm" weight="semibold" align="center" variant="gold">
+              {queuedStake > 0
+                ? `Aposta de ${queuedStake} KZ · prémio ${potForStake(queuedStake)} KZ`
+                : 'Sala gratuita'}
+            </TiraText>
             <TiraText size="xs" variant="muted" align="center">
               {queuedStake > 0
-                ? `Aposta retida: ${queuedStake} KZ. Prémio: ${potForStake(queuedStake)} KZ.`
-                : 'Sala gratuita.'}
+                ? 'Só emparelhas com quem escolher a mesma aposta, em qualquer sala. A aposta fica retida até houver adversário ou cancelares.'
+                : 'Só emparelhas com quem escolher uma sala gratuita.'}
             </TiraText>
             <TiraButton
               variant="outline"
@@ -251,6 +274,11 @@ export default function MatchScreen() {
             <TiraText size="sm" variant="muted" align="center">
               Sem partida ativa. Volta às salas para arranjar adversário.
             </TiraText>
+            {error ? (
+              <TiraText size="xs" variant="p2" align="center">
+                {`⚠️ ${matchErrorMessage(error)}`}
+              </TiraText>
+            ) : null}
             <TiraButton variant="gold" fullWidth onPress={goBack}>
               Voltar às salas
             </TiraButton>
@@ -297,11 +325,44 @@ export default function MatchScreen() {
             active={!gameOver && state !== null && isTrappedInMiddle(state)}
           />
           {gameOver ? (
-            <MatchOverlay
-              winnerMySide={match.winner === mySide}
-              isDraw={match.winner === 'draw'}
-              stake={match.stake}
-              onLeave={confirmLeave}
+            <GameOverOverlay
+              variant={
+                match.winner === 'draw' ? 'draw' : match.winner === mySide ? 'win' : 'loss'
+              }
+              title={
+                match.winner === 'draw'
+                  ? 'Empate'
+                  : match.winner === mySide
+                    ? 'Vitória!'
+                    : 'Derrota'
+              }
+              subtitle={match.stake > 0 ? `Aposta: ${match.stake} KZ` : 'Sala gratuita'}
+              stats={[
+                { label: t('game.end.stat.moves'), value: String(state.moveCount) },
+                {
+                  label: t('game.end.reward.coins'),
+                  value: match.winner === mySide && match.stake > 0 ? `+${potForStake(match.stake)}` : '0',
+                },
+              ]}
+              boardLabel={t('game.end.board_final')}
+              board={
+                <Board
+                  state={state}
+                  selectedSquare={null}
+                  legalMoves={EMPTY_MOVES}
+                  lastMove={null}
+                  threats={EMPTY_THREATS}
+                  flipped={mySide === 'P2'}
+                  size={190}
+                />
+              }
+              note={
+                match.winner === mySide && match.stake > 0
+                  ? `Ganhaste ${potForStake(match.stake)} KZ.`
+                  : undefined
+              }
+              actions={[{ label: 'Voltar às salas', onPress: confirmLeave, tone: 'primary' }]}
+              reduceMotion={reduceMotion}
             />
           ) : null}
         </>
@@ -331,7 +392,7 @@ export default function MatchScreen() {
         {!gameOver && oppTurn ? <ActivityIndicator size="small" color={colors.gold} /> : null}
         <TiraText size="sm" weight="medium" variant={statusVariant}>{statusText}</TiraText>
         {error ? (
-          <TiraText size="xs" variant="p2">{`⚠️ ${ERROR_MESSAGES[error] ?? ERROR_MESSAGES.unknown}`}</TiraText>
+          <TiraText size="xs" variant="p2">{`⚠️ ${matchErrorMessage(error)}`}</TiraText>
         ) : null}
       </View>
 
@@ -342,13 +403,16 @@ export default function MatchScreen() {
           selectedSquare={selected}
           legalMoves={legalMoves}
           lastMove={null}
-          threats={[]}
+          threats={EMPTY_THREATS}
           flipped={mySide === 'P2'}
           size={boardSize}
           onSquarePress={onSquarePress}
           testID="online-match-board"
         />
       </View>
+
+      {/* Chat */}
+      <MatchChat matchId={match.id} myUserId={userId} opponentName={oppLabel} readOnly={gameOver} />
 
       {/* Ações */}
       <View style={{ flexDirection: 'row', gap: spacing[2] }}>
@@ -424,53 +488,6 @@ function PlayerChip({
           {formatClock(time)}
         </TiraHeading>
       ) : null}
-    </View>
-  );
-}
-
-function MatchOverlay({
-  winnerMySide,
-  isDraw,
-  stake,
-  onLeave,
-}: {
-  winnerMySide: boolean;
-  isDraw: boolean;
-  stake: number;
-  onLeave: () => void;
-}) {
-  const title = isDraw ? 'Empate' : winnerMySide ? 'Vitória!' : 'Derrota';
-  const emoji = isDraw ? '🤝' : winnerMySide ? '🏆' : '😔';
-  const titleColor: ColorToken = isDraw ? 'textMuted' : winnerMySide ? 'gold' : 'p2';
-  const prize = winnerMySide && stake > 0 ? `Ganhaste ${potForStake(stake)} KZ.` : null;
-
-  return (
-    <View
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        zIndex: 10,
-        backgroundColor: alpha(colors.bg, 0.8),
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: spacing[6],
-      }}
-    >
-      <TiraCard glow="gold" style={{ width: '100%', maxWidth: 360 }}>
-        <View style={{ alignItems: 'center', gap: spacing[3] }}>
-          <TiraText style={{ fontSize: 56 }}>{emoji}</TiraText>
-          <TiraHeading level="display" color={titleColor} align="center" style={{ letterSpacing: 0.844, lineHeight: 33.75 }}>{title}</TiraHeading>
-          {prize ? (
-            <TiraText size="sm" variant="gold" align="center">{`🪙 ${prize}`}</TiraText>
-          ) : null}
-          <TiraButton variant="gold" fullWidth onPress={onLeave}>
-            Voltar às salas
-          </TiraButton>
-        </View>
-      </TiraCard>
     </View>
   );
 }

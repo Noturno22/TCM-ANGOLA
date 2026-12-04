@@ -31,9 +31,11 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
+import { AppearancePicker } from '@/components/appearance/AppearancePicker';
 import { GameButton, GameCard, SectionTitle } from '@/components/game/ui';
 import { TiraScreen, alpha } from '@/components/tira';
-import { LANGUAGES } from '@/lib/i18n';
+import { LANGUAGES, type I18nKey } from '@/lib/i18n';
+import { useT } from '@/lib/i18n/hook';
 import { toast } from '@/lib/toast';
 import { useAuth } from '@/store/auth';
 import { useProfile } from '@/store/profile';
@@ -48,56 +50,57 @@ const ADMIN_EMAILS = (process.env.EXPO_PUBLIC_ADMIN_EMAILS ?? '')
 const APPEARANCE_TOGGLES: {
   key: 'colorblindMode' | 'symbolsOnPieces' | 'reduceMotion';
   icon: LucideIcon;
-  label: string;
-  description: string;
+  label: I18nKey;
+  description: I18nKey;
 }[] = [
   {
     key: 'colorblindMode',
     icon: Eye,
-    label: 'Modo daltonismo',
-    description: 'Ajusta as cores para maior contraste',
+    label: 'settings.colorblind',
+    description: 'settings.colorblind.desc',
   },
   {
     key: 'symbolsOnPieces',
     icon: Triangle,
-    label: 'Símbolos nas peças',
-    description: 'Mostra triângulos no P1 e círculos no P2 (acessibilidade)',
+    label: 'settings.symbols',
+    description: 'settings.symbols.desc',
   },
   {
     key: 'reduceMotion',
     icon: RotateCcw,
-    label: 'Reduzir animações',
-    description: 'Desativa animações para maior clareza',
+    label: 'settings.reduce_motion',
+    description: 'settings.reduce_motion.desc',
   },
 ];
 
 const SOUND_TOGGLES: {
   key: 'soundEnabled' | 'musicEnabled' | 'vibration';
   icon: LucideIcon;
-  label: string;
-  description: string;
+  label: I18nKey;
+  description: I18nKey;
 }[] = [
   {
     key: 'soundEnabled',
     icon: Volume2,
-    label: 'Efeitos sonoros',
-    description: 'Sons de seleção, movimento, vitória',
+    label: 'settings.sound_effects',
+    description: 'settings.sound_effects.desc',
   },
   {
     key: 'musicEnabled',
     icon: Music,
-    label: 'Música de fundo',
-    description: 'Música ambiente discreta',
+    label: 'settings.music',
+    description: 'settings.music.desc',
   },
   {
     key: 'vibration',
     icon: Vibrate,
-    label: 'Vibração',
-    description: 'Feedback háptico no mobile',
+    label: 'settings.vibration',
+    description: 'settings.vibration.desc',
   },
 ];
 
 export default function SettingsScreen() {
+  const { t } = useT();
   const settings = useSettings();
   const resetProfile = useProfile((s) => s.resetProfile);
   const elo = useProfile((s) => s.elo);
@@ -108,12 +111,12 @@ export default function SettingsScreen() {
 
   const confirmLogout = () => {
     Alert.alert(
-      'Sair da conta?',
-      'Podes continuar a jogar como convidado. O teu progresso local será mantido.',
+      t('settings.logout_confirm'),
+      t('settings.logout_confirm_desc'),
       [
-        { text: 'Cancelar', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Sair',
+          text: t('settings.logout_yes'),
           style: 'destructive',
           onPress: () => {
             void useAuth.getState().signOut();
@@ -126,16 +129,16 @@ export default function SettingsScreen() {
 
   const confirmReset = () => {
     Alert.alert(
-      'Reiniciar todo o progresso?',
-      'Isto apaga permanentemente o teu histórico, estatísticas, XP e conquistas. A ação não pode ser desfeita.',
+      t('profile.reset_confirm'),
+      t('settings.reset_confirm_desc'),
       [
-        { text: 'Cancelar', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Sim, reiniciar tudo',
+          text: t('settings.reset_yes'),
           style: 'destructive',
           onPress: () => {
             resetProfile();
-            toast('Progresso reiniciado.');
+            toast(t('settings.reset_done'));
           },
         },
       ],
@@ -146,23 +149,23 @@ export default function SettingsScreen() {
     <TiraScreen>
       <View style={{ gap: spacing[5] }}>
         <View>
-          <SectionTitle title="Conta" />
+          <SectionTitle title={t('settings.account')} />
           <GameCard>
-            <Row icon={Info} label="Nome de utilizador" value="Jogador" />
+            <Row icon={Info} label={t('settings.username')} value={t('home.player_name')} />
             <Row icon={Globe} label="Elo" value={`${elo}`} divider />
-            <Row icon={Bell} label="Notificações" defaultChecked divider />
+            <Row icon={Bell} label={t('nav.notifications')} defaultChecked divider />
           </GameCard>
         </View>
 
         <View>
-          <SectionTitle title="Apariência" />
+          <SectionTitle title={t('settings.appearance')} />
           <GameCard>
             {APPEARANCE_TOGGLES.map((item, index) => (
               <ToggleRow
                 key={item.key}
                 icon={item.icon}
-                label={item.label}
-                description={item.description}
+                label={t(item.label)}
+                description={t(item.description)}
                 checked={settings[item.key]}
                 onChange={(v) => settings.set(item.key, v)}
                 divider={index > 0}
@@ -170,24 +173,28 @@ export default function SettingsScreen() {
             ))}
             <ToggleRow
               icon={Sun}
-              label="Modo claro"
-              description="Interface clara em vez do tema escuro"
+              label={t('settings.light_mode')}
+              description={t('settings.light_mode.desc')}
               checked={settings.theme === 'light'}
               onChange={(v) => settings.set('theme', v ? 'light' : 'dark')}
               divider
             />
           </GameCard>
+          <GameCard style={{ padding: spacing[4] }}>
+            <SectionTitle title={t('settings.board_pieces')} />
+            <AppearancePicker />
+          </GameCard>
         </View>
 
         <View>
-          <SectionTitle title="Som e Háptico" />
+          <SectionTitle title={t('settings.sound')} />
           <GameCard>
             {SOUND_TOGGLES.map((item, index) => (
               <ToggleRow
                 key={item.key}
                 icon={item.icon}
-                label={item.label}
-                description={item.description}
+                label={t(item.label)}
+                description={t(item.description)}
                 checked={settings[item.key]}
                 onChange={(v) => settings.set(item.key, v)}
                 divider={index > 0}
@@ -197,7 +204,7 @@ export default function SettingsScreen() {
         </View>
 
         <View>
-          <SectionTitle title="Inteligência Artificial" />
+          <SectionTitle title={t('settings.ai')} />
           <GameCard style={{ padding: spacing[4] }}>
             <View
               style={{
@@ -228,7 +235,7 @@ export default function SettingsScreen() {
                     fontFamily: typography.fontFamily.body,
                   }}
                 >
-                  Atraso de pensamento da IA
+                  {t('settings.ai_delay')}
                 </Text>
                 <Text
                   style={{
@@ -237,7 +244,7 @@ export default function SettingsScreen() {
                     fontFamily: typography.fontFamily.body,
                   }}
                 >
-                  {'Tempo que a IA "pensa" antes de jogar'}
+                  {t('settings.ai_delay.desc')}
                 </Text>
               </View>
             </View>
@@ -249,7 +256,7 @@ export default function SettingsScreen() {
         </View>
 
         <View>
-          <SectionTitle title="Idioma" />
+          <SectionTitle title={t('settings.language')} />
           <GameCard style={{ padding: spacing[4] }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[3] }}>
               <Languages size={16} color={colors.textMuted} />
@@ -261,11 +268,11 @@ export default function SettingsScreen() {
                   fontFamily: typography.fontFamily.body,
                 }}
               >
-                Idioma da interface
+                {t('settings.language_ui')}
               </Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Idioma da interface"
+                accessibilityLabel={t('settings.language_ui')}
                 onPress={() => setLanguageOpen(true)}
                 style={({ pressed }) => ({
                   width: 144,
@@ -297,11 +304,11 @@ export default function SettingsScreen() {
 
         {isAdmin ? (
           <View>
-            <SectionTitle title="Administração" />
+            <SectionTitle title={t('settings.admin')} />
             <GameCard>
               <LinkRow
                 icon={ShieldCheck}
-                label="Depósitos e levantamentos"
+                label={t('admin.deposits_withdrawals')}
                 onPress={() => router.push('/admin')}
               />
             </GameCard>
@@ -309,22 +316,22 @@ export default function SettingsScreen() {
         ) : null}
 
         <View>
-          <SectionTitle title="Ajuda e Informação" />
+          <SectionTitle title={t('settings.help')} />
           <GameCard>
             <LinkRow
               icon={HelpCircle}
-              label="Como jogar"
+              label={t('settings.how_to_play')}
               onPress={() => router.push('/how-to-play')}
             />
             <LinkRow
               icon={FileText}
-              label="Termos e Privacidade"
-              onPress={() => toast('Documento em preparação.')}
+              label={t('settings.terms')}
+              onPress={() => toast(t('settings.doc_prep'))}
               divider
             />
             <LinkRow
               icon={Info}
-              label="Sobre o jogo"
+              label={t('settings.about')}
               onPress={() => router.push('/about')}
               divider
             />
@@ -332,7 +339,7 @@ export default function SettingsScreen() {
         </View>
 
         <View>
-          <SectionTitle title="Conta" />
+          <SectionTitle title={t('settings.account')} />
           <View style={{ gap: spacing[2] }}>
             <GameButton variant="p2" onPress={confirmLogout} style={{ width: '100%' }}>
               <LogOut size={16} color={colors.white} />
@@ -344,7 +351,7 @@ export default function SettingsScreen() {
                   fontFamily: typography.fontFamily.body,
                 }}
               >
-                Sair da conta
+                {t('settings.logout')}
               </Text>
             </GameButton>
 
@@ -358,7 +365,7 @@ export default function SettingsScreen() {
                   fontFamily: typography.fontFamily.body,
                 }}
               >
-                Reiniciar progresso
+                {t('settings.reset_progress')}
               </Text>
             </GameButton>
           </View>
@@ -373,7 +380,7 @@ export default function SettingsScreen() {
             fontFamily: typography.fontFamily.body,
           }}
         >
-          Tira o Cocó do Meio • Versão 1.0
+          {t('app.title')} • {t('settings.version')}
         </Text>
       </View>
 
@@ -393,7 +400,7 @@ export default function SettingsScreen() {
         >
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Fechar"
+            accessibilityLabel={t('common.close')}
             onPress={() => setLanguageOpen(false)}
             style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
           />
@@ -473,6 +480,7 @@ function AiDelayControl({
   value: number;
   onChange: (value: number) => void;
 }) {
+  const { t } = useT();
   const min = 200;
   const max = 1200;
   const step = 100;
@@ -484,7 +492,7 @@ function AiDelayControl({
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[3] }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Diminuir atraso da IA"
+              accessibilityLabel={t('settings.ai_slower')}
         accessibilityState={{ disabled: atMin }}
         disabled={atMin}
         onPress={() => onChange(Math.max(min, value - step))}
@@ -524,7 +532,7 @@ function AiDelayControl({
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Aumentar atraso da IA"
+              accessibilityLabel={t('settings.ai_faster')}
         accessibilityState={{ disabled: atMax }}
         disabled={atMax}
         onPress={() => onChange(Math.min(max, value + step))}

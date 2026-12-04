@@ -55,5 +55,6 @@
     "apps",
     "examples",
     "supabase"
-  ]
+  ],
+  "extends": "expo/tsconfig.base"
 }

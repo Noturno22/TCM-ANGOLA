@@ -18,6 +18,7 @@ export type Screen =
   | 'rankings'
   | 'settings'
   | 'rooms'
+  | 'room-region'
   | 'friends'
   | 'notifications'
   | 'wallet'
@@ -46,6 +47,7 @@ interface AppState {
   replayMatchId: string | null;
   /** Código de partida partilhada para importar */
   shareCode: string | null;
+  regionId: string | null;
   /** ID do nível de campanha a jogar */
   campaignLevelId: number | null;
   /** ID da partida de torneio atual */
@@ -54,6 +56,7 @@ interface AppState {
   depositTab: 'deposit' | 'withdraw';
 
   navigate: (screen: Screen) => void;
+  openRegion: (id: string) => void;
   back: () => void;
   canGoBack: () => boolean;
   setReplayMatchId: (id: string | null) => void;
@@ -66,6 +69,7 @@ interface AppState {
 export const useApp = create<AppState>((set, get) => ({
   screen: 'splash',
   history: [],
+  regionId: null,
   replayMatchId: null,
   shareCode: null,
   campaignLevelId: null,
@@ -75,6 +79,13 @@ export const useApp = create<AppState>((set, get) => ({
   navigate: (screen) =>
     set((s) => ({
       screen,
+      history: [...s.history, s.screen],
+    })),
+
+  openRegion: (id) =>
+    set((s) => ({
+      regionId: id,
+      screen: 'room-region',
       history: [...s.history, s.screen],
     })),
 

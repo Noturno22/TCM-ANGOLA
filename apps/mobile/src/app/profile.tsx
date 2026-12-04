@@ -38,6 +38,8 @@ import {
   XpBar,
 } from '@/components/game/ui';
 import { TiraScreen, alpha } from '@/components/tira';
+import { useT } from '@/lib/i18n/hook';
+import type { I18nKey } from '@/lib/i18n';
 import { useAuth } from '@/store/auth';
 import { useProfile, type MatchRecord } from '@/store/profile';
 import { getUnlockRequirement, useProgression } from '@/store/progression';
@@ -72,21 +74,22 @@ const BUTTON_LABEL: TextStyle = {
   fontFamily: BODY,
 };
 
-const DIFF_META: { id: Difficulty; label: string; color: string; Icon: LucideIcon }[] = [
-  { id: 'easy', label: 'Fácil', color: colors.p1, Icon: Smile },
-  { id: 'medium', label: 'Médio', color: colors.gold, Icon: Brain },
-  { id: 'hard', label: 'Difícil', color: colors.orange, Icon: Gem },
-  { id: 'perfect', label: 'Perfeito', color: colors.p2, Icon: Crown },
+const DIFF_META: { id: Difficulty; labelKey: I18nKey; color: string; Icon: LucideIcon }[] = [
+  { id: 'easy', labelKey: 'diff.easy', color: colors.p1, Icon: Smile },
+  { id: 'medium', labelKey: 'diff.medium', color: colors.gold, Icon: Brain },
+  { id: 'hard', labelKey: 'diff.hard', color: colors.orange, Icon: Gem },
+  { id: 'perfect', labelKey: 'diff.perfect', color: colors.p2, Icon: Crown },
 ];
 
-const DIFF_LABEL: Record<Difficulty, string> = {
-  easy: 'Fácil',
-  medium: 'Médio',
-  hard: 'Difícil',
-  perfect: 'Perfeito',
+const DIFF_KEY: Record<Difficulty, I18nKey> = {
+  easy: 'diff.easy',
+  medium: 'diff.medium',
+  hard: 'diff.hard',
+  perfect: 'diff.perfect',
 };
 
 export default function ProfileScreen() {
+  const { t, lang } = useT();
   const profile = useProfile();
   const user = useAuth((s) => s.user);
   const signOut = useAuth((s) => s.signOut);
@@ -107,9 +110,11 @@ export default function ProfileScreen() {
     meta.name?.trim() ||
     user?.email?.split('@')[0] ||
     user?.phone ||
-    'Jogador';
+    t('home.player_name');
   const accountLine =
-    user?.email || user?.phone || `Nível ${profile.level} • Elo ${profile.elo}`;
+    user?.email ||
+    user?.phone ||
+    t('home.level_elo', { level: profile.level, elo: profile.elo });
 
   const handleReplay = (matchId: string) => {
     router.push({ pathname: '/replay', params: { matchId } });
@@ -120,10 +125,10 @@ export default function ProfileScreen() {
   };
 
   const confirmReset = () => {
-    Alert.alert('Reiniciar progresso', 'Reiniciar todo o progresso? Esta ação não pode ser desfeita.', [
-      { text: 'Cancelar', style: 'cancel' },
+    Alert.alert(t('profile.reset'), t('profile.reset_confirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Reiniciar progresso',
+        text: t('profile.reset'),
         style: 'destructive',
         onPress: () => useProfile.getState().resetProfile(),
       },
@@ -161,25 +166,25 @@ export default function ProfileScreen() {
         <StatCard
           icon={<Trophy size={16} color={colors.p1} />}
           value={profile.wins}
-          label="Vitórias"
+          label={t('home.wins')}
           color={colors.p1}
         />
         <StatCard
           icon={<TrendingUp size={16} color={colors.p2} />}
           value={profile.losses}
-          label="Derrotas"
+          label={t('home.losses')}
           color={colors.p2}
         />
         <StatCard
           icon={<Award size={16} color={colors.textMuted} />}
           value={profile.draws}
-          label="Empates"
+          label={t('home.draws')}
           color={colors.textMuted}
         />
         <StatCard
           icon={<Crown size={16} color={colors.gold} />}
           value={`${winRate}%`}
-          label="Vitória"
+          label={t('profile.win_rate')}
           color={colors.gold}
         />
       </View>
@@ -187,11 +192,11 @@ export default function ProfileScreen() {
       {/* Sequência */}
       <GameCard style={{ padding: spacing[4] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <StreakCol label="Sequência atual" value={profile.currentStreak} color={colors.p1} />
+          <StreakCol label={t('profile.current_streak')} value={profile.currentStreak} color={colors.p1} />
           <Divider />
-          <StreakCol label="Melhor sequência" value={profile.bestStreak} color={colors.gold} />
+          <StreakCol label={t('profile.best_streak')} value={profile.bestStreak} color={colors.gold} />
           <Divider />
-          <StreakCol label="Partidas" value={profile.totalMatches} color={colors.text} />
+          <StreakCol label={t('profile.matches')} value={profile.totalMatches} color={colors.text} />
         </View>
       </GameCard>
 
@@ -202,8 +207,15 @@ export default function ProfileScreen() {
       <GameButton variant="gold" style={{ width: '100%' }} onPress={() => router.push('/stats')}>
         <BarChart3 size={16} color={colors.primaryForeground} />
         <Text style={[BUTTON_LABEL, { color: colors.primaryForeground }]}>
-          Ver estatísticas detalhadas e gráficos
+          {t('profile.detailed_stats')}
         </Text>
+      </GameButton>
+
+      {/* Prémios (tab removida da TabBar — acedida a partir do perfil) */}
+      <GameButton variant="outline" style={{ width: '100%' }} onPress={() => router.push('/achievements')}>
+        <Award size={16} color={colors.text} />
+        <Text style={BUTTON_LABEL}>{t('profile.prizes')}</Text>
+        <ChevronRight size={16} color={colors.text} />
       </GameButton>
 
       {/* Tabs */}
@@ -213,13 +225,13 @@ export default function ProfileScreen() {
         contentContainerStyle={{ gap: spacing[2], paddingBottom: spacing[1] }}
       >
         <FilterChip active={tab === 'history'} onClick={() => setTab('history')}>
-          Histórico
+          {t('profile.history')}
         </FilterChip>
         <FilterChip active={tab === 'achievements'} onClick={() => setTab('achievements')}>
-          {`Conquistas (${unlockedAchievements.length})`}
+          {t('profile.achievements_count', { n: unlockedAchievements.length })}
         </FilterChip>
         <FilterChip active={tab === 'friends'} onClick={() => setTab('friends')}>
-          Amigos
+          {t('profile.friends')}
         </FilterChip>
       </ScrollView>
 
@@ -240,10 +252,10 @@ export default function ProfileScreen() {
                   marginBottom: spacing[4],
                 }}
               >
-                Ainda não jogaste nenhuma partida.
+                {t('profile.no_matches')}
               </Text>
               <GameButton variant="p1" onPress={() => router.push('/offline')}>
-                Jogar agora
+                {t('profile.play_now')}
               </GameButton>
             </GameCard>
           ) : (
@@ -266,7 +278,7 @@ export default function ProfileScreen() {
                     paddingVertical: spacing[2],
                   }}
                 >
-                  {`Mostrando as 20 partidas mais recentes de ${profile.matches.length}.`}
+                  {t('profile.recent_note', { n: profile.matches.length })}
                 </Text>
               ) : null}
             </>
@@ -314,7 +326,7 @@ export default function ProfileScreen() {
                         fontFamily: BODY,
                       }}
                     >
-                      {a.title}
+                      {t(`achievement.${a.id}.title` as I18nKey)}
                     </Text>
                     <Text
                       style={{
@@ -325,7 +337,7 @@ export default function ProfileScreen() {
                         fontFamily: BODY,
                       }}
                     >
-                      {a.description}
+                      {t(`achievement.${a.id}.desc` as I18nKey)}
                     </Text>
                     {a.unlockedAt ? (
                       <Text
@@ -336,7 +348,7 @@ export default function ProfileScreen() {
                           fontFamily: BODY,
                         }}
                       >
-                        {formatDate(a.unlockedAt)}
+                        {formatDate(a.unlockedAt, lang, t)}
                       </Text>
                     ) : null}
                   </View>
@@ -349,7 +361,7 @@ export default function ProfileScreen() {
             style={{ width: '100%' }}
             onPress={() => router.push('/achievements')}
           >
-            <Text style={BUTTON_LABEL}>Ver todas as conquistas</Text>
+            <Text style={BUTTON_LABEL}>{t('profile.see_all_achievements')}</Text>
             <ChevronRight size={16} color={colors.text} />
           </GameButton>
         </View>
@@ -369,7 +381,7 @@ export default function ProfileScreen() {
               marginBottom: spacing[1],
             }}
           >
-            Sem amigos ainda
+            {t('profile.friends.title')}
           </Text>
           <Text
             style={{
@@ -380,10 +392,10 @@ export default function ProfileScreen() {
               marginBottom: spacing[4],
             }}
           >
-            O modo online com amigos chega em breve. Por enquanto, desafia a IA!
+            {t('profile.friends.desc')}
           </Text>
           <GameButton variant="p1" onPress={() => router.push('/offline')}>
-            Jogar contra a IA
+            {t('profile.friends.play_ai')}
           </GameButton>
         </GameCard>
       ) : null}
@@ -397,7 +409,7 @@ export default function ProfileScreen() {
           onPress={() => void signOut()}
         >
           <LogOut size={16} color={colors.text} />
-          <Text style={BUTTON_LABEL}>{signingOut ? 'A sair…' : 'Sair da conta'}</Text>
+          <Text style={BUTTON_LABEL}>{signingOut ? t('profile.signing_out') : t('settings.logout')}</Text>
         </GameButton>
       ) : null}
 
@@ -420,7 +432,7 @@ export default function ProfileScreen() {
               fontFamily: BODY,
             }}
           >
-            Reiniciar progresso
+            {t('profile.reset')}
           </Text>
         </Pressable>
       ) : null}
@@ -500,6 +512,7 @@ function MatchRow({
   onShare: () => void;
   onReplay: () => void;
 }) {
+  const { t, lang } = useT();
   return (
     <GameCard style={{ padding: spacing[3] }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[3] }}>
@@ -514,7 +527,7 @@ function MatchRow({
               fontFamily: BODY,
             }}
           >
-            {`vs ${match.opponent}`}
+            {t('profile.vs', { opponent: match.opponent })}
           </Text>
           <View
             style={{
@@ -527,7 +540,7 @@ function MatchRow({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[1] }}>
               <Calendar size={12} color={colors.textMuted} />
               <Text style={{ fontSize: 10, color: colors.textMuted, fontFamily: BODY }}>
-                {formatDate(match.date)}
+                {formatDate(match.date, lang, t)}
               </Text>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[1] }}>
@@ -537,14 +550,14 @@ function MatchRow({
               </Text>
             </View>
             <Text style={{ fontSize: 10, color: colors.textMuted, fontFamily: BODY }}>
-              {`${match.moveCount} jogadas`}
+              {t('profile.moves_count', { n: match.moveCount })}
             </Text>
           </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[1] }}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Partilhar partida"
+            accessibilityLabel={t('profile.share_match')}
             onPress={onShare}
             style={({ pressed }) => ({
               width: 48,
@@ -559,7 +572,7 @@ function MatchRow({
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Ver replay"
+            accessibilityLabel={t('profile.view_replay')}
             onPress={onReplay}
             style={({ pressed }) => ({
               width: 48,
@@ -578,28 +591,33 @@ function MatchRow({
   );
 }
 
-function formatDate(iso: string): string {
+function formatDate(
+  iso: string,
+  lang: string,
+  t: (key: I18nKey, vars?: Record<string, string | number>) => string,
+): string {
   const d = new Date(iso);
   const now = new Date();
   const diff = now.getTime() - d.getTime();
   const mins = Math.floor(diff / 60000);
   const hours = Math.floor(mins / 60);
   const days = Math.floor(hours / 24);
-  if (mins < 1) return 'agora';
-  if (mins < 60) return `${mins}min atrás`;
-  if (hours < 24) return `${hours}h atrás`;
-  if (days < 7) return `${days}d atrás`;
-  return d.toLocaleDateString('pt-PT', { day: '2-digit', month: 'short' });
+  if (mins < 1) return t('time.now');
+  if (mins < 60) return t('time.minutes', { n: mins });
+  if (hours < 24) return t('time.hours', { n: hours });
+  if (days < 7) return t('time.days', { n: days });
+  return d.toLocaleDateString(lang, { day: '2-digit', month: 'short' });
 }
 
 // ============ Painel de progressão de dificuldades ============
 function ProgressionPanel() {
+  const { t } = useT();
   const wins = useProgression((s) => s.winsByDifficulty);
   const unlocked = useProgression((s) => s.unlocked);
 
   return (
     <GameCard style={{ padding: spacing[4] }}>
-      <SectionTitle title="Níveis de IA" />
+      <SectionTitle title={t('profile.ai_levels')} />
       <View style={{ gap: 10 }}>
         {DIFF_META.map((d) => {
           const isUnlocked = unlocked[d.id];
@@ -650,15 +668,19 @@ function ProgressionPanel() {
                       fontFamily: BODY,
                     }}
                   >
-                    {d.label}
+                    {t(d.labelKey)}
                   </Text>
                   {isUnlocked ? (
                     <Text style={{ fontSize: 10, color: colors.textMuted, fontFamily: BODY }}>
-                      {`${wins[d.id]} vitórias`}
+                      {t('profile.wins_count', { n: wins[d.id] })}
                     </Text>
                   ) : req ? (
                     <Text style={{ fontSize: 10, color: colors.gold, fontFamily: BODY }}>
-                      {`${currentWins}/${req.wins} no ${DIFF_LABEL[req.difficulty]}`}
+                      {t('profile.requirement', {
+                        wins: currentWins,
+                        req: req.wins,
+                        diff: t(DIFF_KEY[req.difficulty]),
+                      })}
                     </Text>
                   ) : null}
                 </View>

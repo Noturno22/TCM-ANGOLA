@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { GameCard, LevelAvatar, SectionTitle } from '@/components/game/ui';
 import { TiraScreen, alpha } from '@/components/tira';
+import { useT } from '@/lib/i18n/hook';
 import { getSimulatedRankings, useProfile } from '@/store/profile';
 import { colors, radii, spacing, typography } from '@/theme';
 
@@ -25,13 +26,13 @@ interface RankingEntry {
   avatar?: string;
 }
 
-const TABS: { id: Tab; label: string; icon: IconType }[] = [
-  { id: 'weekly', label: 'Semanal', icon: Flame },
-  { id: 'global', label: 'Global', icon: Globe2 },
-  { id: 'friends', label: 'Amigos', icon: Users },
-];
-
 export default function RankingsScreen() {
+  const { t } = useT();
+  const TABS: { id: Tab; label: string; icon: IconType }[] = [
+    { id: 'weekly', label: t('rankings.weekly'), icon: Flame },
+    { id: 'global', label: t('rankings.global'), icon: Globe2 },
+    { id: 'friends', label: t('profile.friends'), icon: Users },
+  ];
   const [tab, setTab] = useState<Tab>('weekly');
   const elo = useProfile((s) => s.elo);
   const level = useProfile((s) => s.level);
@@ -41,7 +42,7 @@ export default function RankingsScreen() {
   const ranking = useMemo<RankingEntry[]>(() => {
     const simulated = getSimulatedRankings();
     const me: RankingEntry = {
-      name: 'Tu',
+      name: t('game.you'),
       elo,
       level,
       wins,
@@ -60,7 +61,7 @@ export default function RankingsScreen() {
 
     const all: RankingEntry[] = [...simulated.map((s) => ({ ...s, isMe: false })), me];
     return all.sort((a, b) => b.elo - a.elo);
-  }, [tab, elo, level, wins]);
+  }, [tab, elo, level, wins, t]);
 
   const podium = ranking.slice(0, 3);
   const rest = ranking.slice(3, 10);
@@ -70,9 +71,9 @@ export default function RankingsScreen() {
   return (
     <TiraScreen>
       <View>
-        <Text style={SCREEN_TITLE}>RANKINGS</Text>
+        <Text style={SCREEN_TITLE}>{t('nav.rankings').toUpperCase()}</Text>
         <Text style={SCREEN_SUBTITLE}>
-          A tua posição:{' '}
+          {t('rankings.your_position')}{' '}
           <Text style={HEADER_STRONG_GOLD}>#{myPosition || '—'}</Text>
           {' · Elo '}
           <Text style={HEADER_STRONG}>{elo}</Text>
@@ -107,6 +108,7 @@ export default function RankingsScreen() {
           return (
             <View key={`${entry.name}-${realPos}`} style={{ flex: 1, height }}>
               <GameCard
+                frame="rounded"
                 style={[
                   PODIUM_CARD,
                   {
@@ -155,13 +157,14 @@ export default function RankingsScreen() {
       </View>
 
       <View>
-        <SectionTitle title="Classificação" />
+        <SectionTitle title={t('rankings.table')} />
         <View style={{ gap: 6 }}>
           {rest.map((entry) => {
             const pos = ranking.findIndex((r) => r === entry) + 1;
             return (
               <GameCard
                 key={`${entry.name}-${pos}`}
+                frame="rounded"
                 style={[
                   REST_CARD,
                   entry.isMe
@@ -183,10 +186,10 @@ export default function RankingsScreen() {
                     ]}
                   >
                     {entry.name}
-                    {entry.isMe ? <Text style={REST_ME}> (tu)</Text> : null}
+                    {entry.isMe ? <Text style={REST_ME}> {t('rankings.me')}</Text> : null}
                   </Text>
                   <Text style={REST_META}>
-                    Nível {entry.level} · {entry.wins} vitórias
+                    {t('rankings.meta', { level: entry.level, wins: entry.wins })}
                   </Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
@@ -199,7 +202,7 @@ export default function RankingsScreen() {
         </View>
       </View>
 
-      <GameCard glow="gold" style={{ padding: spacing[4] }}>
+      <GameCard glow="gold" frame="rounded" style={{ padding: spacing[4] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[3] }}>
           <View
             style={{
@@ -215,7 +218,7 @@ export default function RankingsScreen() {
             <Trophy size={20} color={colors.gold} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={YOUR_POSITION_LABEL}>A tua posição atual</Text>
+            <Text style={YOUR_POSITION_LABEL}>{t('rankings.your_current')}</Text>
             <Text style={YOUR_POSITION_VALUE}>
               #{myPosition || '—'}{' '}
               <Text style={YOUR_POSITION_ELO}>· {elo} Elo</Text>
@@ -223,15 +226,13 @@ export default function RankingsScreen() {
           </View>
         </View>
         <View style={{ flexDirection: 'row', gap: spacing[2], marginTop: spacing[3] }}>
-          <MiniStat label="Vitórias" value={wins} color={colors.p1} />
-          <MiniStat label="Nível" value={level} color={colors.gold} />
-          <MiniStat label="Série" value={currentStreak} color={colors.orange} />
+          <MiniStat label={t('home.wins')} value={wins} color={colors.p1} />
+          <MiniStat label={t('home.level')} value={level} color={colors.gold} />
+          <MiniStat label={t('rankings.streak')} value={currentStreak} color={colors.orange} />
         </View>
       </GameCard>
 
-      <Text style={FOOTER}>
-        Rankings simulados para o modo offline. O modo online com rankings reais chega em breve.
-      </Text>
+      <Text style={FOOTER}>{t('rankings.footer')}</Text>
     </TiraScreen>
   );
 }

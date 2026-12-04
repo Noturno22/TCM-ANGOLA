@@ -5,6 +5,8 @@ import Image from 'next/image';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Cell, Move, PlayerId, Square } from '@tira/engine';
 import { useSettings } from '@/store/settings';
+import { useAppearance } from '@/store/appearance';
+import { getBoardSkin, getPieceSkin } from '@/lib/boardSkins';
 import { cn } from '@/lib/utils';
 
 interface BoardProps {
@@ -34,29 +36,8 @@ const SQUARE_POS: Record<number, { row: number; col: number }> = {
   9: { row: 2, col: 2 },
 };
 
-const BOARD_W = 1520;
-const BOARD_H = 1034;
-const ROW_FY = [0.122, 0.361, 0.638] as const;
-const COL_FX = [
-  [0.301, 0.501, 0.703],
-  [0.276, 0.501, 0.731],
-  [0.247, 0.501, 0.764],
-] as const;
-const PIECE_BASE_DY = 0.07;
-const PIECE_W_FRAC = 0.095;
 const SPHERE_DY = 0.775;
 const SPHERE_R_FRAC = 0.42;
-const STAND_MID_DY = PIECE_BASE_DY / 2;
-
-const PIECE_SRC: Record<PlayerId, string> = {
-  P1: '/board/p1v.png',
-  P2: '/board/p1r.png',
-};
-
-const PIECE_ASPECT: Record<PlayerId, number> = {
-  P1: 985 / 759,
-  P2: 991 / 730,
-};
 
 const GOLD = '#F2B01E';
 const RED = '#ED3237';
@@ -76,6 +57,19 @@ export function Board({
   size = 'md',
 }: BoardProps) {
   const { reduceMotion } = useSettings();
+  const boardSkinId = useAppearance((s) => s.boardSkinId);
+  const pieceSkinId = useAppearance((s) => s.pieceSkinId);
+  const boardSkin = useMemo(() => getBoardSkin(boardSkinId), [boardSkinId]);
+  const pieceSkin = useMemo(() => getPieceSkin(pieceSkinId), [pieceSkinId]);
+  const BOARD_W = boardSkin.width;
+  const BOARD_H = boardSkin.height;
+  const ROW_FY = boardSkin.rowFy;
+  const COL_FX = boardSkin.colFx;
+  const PIECE_BASE_DY = boardSkin.pieceBaseDy;
+  const PIECE_W_FRAC = boardSkin.pieceWidthFrac;
+  const STAND_MID_DY = PIECE_BASE_DY / 2;
+  const PIECE_SRC: Record<PlayerId, string> = { P1: pieceSkin.p1, P2: pieceSkin.p2 };
+  const PIECE_ASPECT: Record<PlayerId, number> = pieceSkin.aspect;
   const rawId = useId();
   const uid = rawId.replace(/:/g, '');
 
@@ -135,7 +129,7 @@ export function Board({
       const { row, col } = SQUARE_POS[display];
       return { row, col, x: COL_FX[row][col] * total, y: ROW_FY[row] * height };
     },
-    [flipped, total, height],
+    [flipped, total, height, COL_FX, ROW_FY],
   );
 
   const pieceW = PIECE_W_FRAC * total;
@@ -189,8 +183,8 @@ export function Board({
       ref={wrapperRef}
       className={cn('relative w-full select-none', {
         'max-w-[280px]': size === 'sm',
-        'max-w-[360px]': size === 'md',
-        'max-w-[440px]': size === 'lg',
+        'max-w-[360px] lg:max-w-[520px]': size === 'md',
+        'max-w-[440px] lg:max-w-[620px]': size === 'lg',
       })}
       style={{ aspectRatio: `${BOARD_W} / ${BOARD_H}` }}
       role="grid"
@@ -204,7 +198,7 @@ export function Board({
 
       <div className="absolute inset-0 z-10" style={{ width: total, height }}>
         <Image
-          src="/board/Tabuleiro.png"
+          src={boardSkin.source}
           alt=""
           fill
           sizes="(max-width: 768px) 100vw, 440px"

@@ -596,7 +596,7 @@ function TournamentDetailPanel({
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5">
                   {roundLabel(r.round, totalRounds)}
                 </p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                   {r.matches.map((m) => (
                     <OnlineMatchCard
                       key={m.id}
@@ -933,7 +933,7 @@ function WeeklyTournament() {
       {joined && bracket && (
         <div className="space-y-3">
           <h3 className="text-sm font-semibold text-muted-foreground">Chave</h3>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2">
             <WeeklyRound
               title="1/4 Final"
               matches={bracket.matchOrder.filter((m) => bracket.matches[m]?.round === 1)}

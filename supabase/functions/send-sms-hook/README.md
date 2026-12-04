@@ -15,7 +15,7 @@ supabase secrets set --project-ref <PROJECT_REF> \
   WHATSAPP_ACCESS_TOKEN=EAAxxxxxxxxxxxxxxxx \
   WHATSAPP_TEMPLATE_NAME=otp_tira_o_coco \
   WHATSAPP_TEMPLATE_LANG=pt_PT \
-  SUPABASE_AUTH_HOOK_SECRET=v1,whsec_xxxxxxxxxxxx
+  SEND_SMS_HOOK_SECRET=v1,whsec_xxxxxxxxxxxx
 ```
 
 - `WHATSAPP_PHONE_NUMBER_ID`: *Phone number ID* do teu número WhatsApp Business
@@ -27,7 +27,7 @@ supabase secrets set --project-ref <PROJECT_REF> \
   janela de 24h (o caso normal de OTP). Sem ele, o hook envia texto livre, que só chega
   se o utilizador tiver uma conversa aberta nas últimas 24h.
 - `WHATSAPP_API_VERSION` *(opcional)*: default `v21.0`.
-- `SUPABASE_AUTH_HOOK_SECRET`: segredo que valida a assinatura *Standard Webhooks*.
+- `SEND_SMS_HOOK_SECRET`: segredo que valida a assinatura *Standard Webhooks*.
 
 ## 2. Deploy
 
@@ -43,7 +43,7 @@ não com um JWT de utilizador.
 Dashboard → **Authentication → Hooks → Send SMS**:
 
 1. Ativa **HTTPS** e define `https://<PROJECT_REF>.supabase.co/functions/v1/send-sms-hook`.
-2. **Generate secret** → copia `v1,whsec_...` para `SUPABASE_AUTH_HOOK_SECRET` (passo 1).
+2. **Generate secret** → copia `v1,whsec_...` para `SEND_SMS_HOOK_SECRET` (passo 1).
 3. Ativa o provider **Phone** em Authentication → Providers.
 
 > Enquanto ativo, este endpoint substitui **todo** o envio de SMS do Auth.

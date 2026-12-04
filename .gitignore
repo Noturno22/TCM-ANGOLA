@@ -71,9 +71,18 @@ server.log
 /download/
 /upload/
 /tool-results/
-/.playwright-mcp/
+.playwright-mcp/
 /run-continuation/
 .omo/run-continuation/
+.omo/plans/
+.tmp-*.png
+/backup/
 
 # Supabase CLI temp
-supabase/.temp/
+**/supabase/.temp/
+
+# build / archive artifacts (keep EAS upload small)
+*.rar
+apps/mobile/dist-*/
+.expo/
+*.tsbuildinfo

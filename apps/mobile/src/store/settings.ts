@@ -28,6 +28,7 @@ export interface Settings {
   pieceStyleId: string;
   ownedCosmetics: string[];
   theme: 'light' | 'dark';
+  balanceHidden: boolean; // ocultar valor da carteira nos headers
 }
 
 interface SettingsStore extends Settings {
@@ -51,6 +52,7 @@ const DEFAULTS: Settings = {
   pieceStyleId: FREE_PIECE_STYLE_ID,
   ownedCosmetics: [FREE_BACKGROUND_ID, FREE_LINE_STYLE_ID, FREE_PIECE_STYLE_ID],
   theme: 'dark',
+  balanceHidden: false,
 };
 
 export const useSettings = create<SettingsStore>()(

@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { GameButton, GameCard, LevelAvatar, SectionTitle } from '@/components/game/ui';
 import { alpha, TiraScreen } from '@/components/tira';
+import { useT } from '@/lib/i18n/hook';
 import { toast } from '@/lib/toast';
 import { useAuth } from '@/store/auth';
 import { useFriends } from '@/store/friends';
@@ -24,6 +25,7 @@ const BODY = typography.fontFamily.body;
 const DISPLAY = typography.fontFamily.display;
 
 export default function FriendsScreen() {
+  const { t } = useT();
   const isAuthed = useAuth((s) => Boolean(s.user));
 
   const enabled = useFriends((s) => s.enabled);
@@ -60,22 +62,22 @@ export default function FriendsScreen() {
     const result = await requestByUsername(name);
     setSending(false);
     if (!result.ok) {
-      toast('Não foi possível enviar o pedido.', {
+      toast(t('friends.toast_fail'), {
         description:
           result.code === 'unknown_user'
-            ? 'Não encontrámos nenhum jogador com esse username.'
-            : 'Verifica a ligação e tenta novamente.',
+            ? t('friends.toast_fail_unknown')
+            : t('friends.toast_fail_network'),
       });
       return;
     }
     if (result.status === 'requested') {
-      toast('Pedido enviado!', { description: `Espera que ${name} aceite.` });
+      toast(t('friends.toast_sent'), { description: t('friends.toast_sent_desc', { name }) });
     } else if (result.status === 'accepted') {
-      toast(`${name} já te tinha enviado um pedido — agora são amigos!`);
+      toast(t('friends.toast_accepted', { name }));
     } else if (result.status === 'already_friends') {
-      toast('Já são amigos.');
+      toast(t('friends.toast_already'));
     } else {
-      toast('Já enviaste um pedido a este jogador.');
+      toast(t('friends.toast_pending'));
     }
     setQuery('');
   };
@@ -91,7 +93,7 @@ export default function FriendsScreen() {
             color: colors.text,
           }}
         >
-          AMIGOS
+          {t('profile.friends').toUpperCase()}
         </Text>
         <Text
           style={{
@@ -101,7 +103,7 @@ export default function FriendsScreen() {
             fontFamily: BODY,
           }}
         >
-          Adiciona jogadores pelo username e desafia-os para uma partida.
+          {t('friends.subtitle')}
         </Text>
       </View>
 
@@ -134,22 +136,22 @@ export default function FriendsScreen() {
         >
           {canUse ? (
             <>
-              <Text style={{ fontWeight: typography.fontWeight.bold }}>Amizades sincronizadas.</Text>{' '}
-              Os pedidos novos aparecem aqui em tempo real.
+              <Text style={{ fontWeight: typography.fontWeight.bold }}>{t('friends.synced_title')}</Text>{' '}
+              {t('friends.synced_body')}
             </>
           ) : (
             <>
               <Text style={{ fontWeight: typography.fontWeight.bold }}>
-                Inicia sessão para usar amigos.
+                {t('friends.signin_title')}
               </Text>{' '}
-              Precisas de uma conta para enviar e receber pedidos.
+              {t('friends.signin_body')}
             </>
           )}
         </Text>
       </View>
 
       <GameCard style={{ padding: spacing[4] }}>
-        <SectionTitle title="Adicionar amigo" />
+        <SectionTitle title={t('friends.add')} />
         <View style={{ flexDirection: 'row', gap: spacing[2] }}>
           <View style={{ flex: 1, justifyContent: 'center' }}>
             <Search
@@ -163,7 +165,7 @@ export default function FriendsScreen() {
               onSubmitEditing={() => void handleAdd()}
               maxLength={40}
               editable={canUse}
-              placeholder="Username do jogador…"
+              placeholder={t('friends.search_ph')}
               placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
               autoCorrect={false}
@@ -199,7 +201,7 @@ export default function FriendsScreen() {
       {canUse && incoming.length > 0 ? (
         <View>
           <SectionTitle
-            title="Pedidos recebidos"
+            title={t('friends.incoming')}
             action={
               <Text
                 style={{
@@ -236,7 +238,7 @@ export default function FriendsScreen() {
                       fontFamily: BODY,
                     }}
                   >
-                    {r.username ?? 'Jogador'}
+                    {r.username ?? t('home.player_name')}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[1] }}>
                     <Trophy size={12} color={colors.gold} />
@@ -253,7 +255,7 @@ export default function FriendsScreen() {
                 </View>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Aceitar pedido"
+                  accessibilityLabel={t('friends.accept')}
                   onPress={() => void accept(r.friendshipId)}
                   style={({ pressed }) => ({
                     width: spacing[12],
@@ -269,7 +271,7 @@ export default function FriendsScreen() {
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Recusar pedido"
+                  accessibilityLabel={t('friends.decline')}
                   onPress={() => void decline(r.friendshipId)}
                   style={({ pressed }) => ({
                     width: spacing[12],
@@ -293,7 +295,7 @@ export default function FriendsScreen() {
 
       {canUse && outgoing.length > 0 ? (
         <View>
-          <SectionTitle title="Pedidos enviados" />
+          <SectionTitle title={t('friends.outgoing')} />
           <View style={{ gap: spacing[2] }}>
             {outgoing.map((r) => (
               <GameCard
@@ -316,7 +318,7 @@ export default function FriendsScreen() {
                       fontFamily: BODY,
                     }}
                   >
-                    {r.username ?? 'Jogador'}
+                    {r.username ?? t('home.player_name')}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[1] }}>
                     <Clock size={12} color={colors.textMuted} />
@@ -327,13 +329,13 @@ export default function FriendsScreen() {
                         fontFamily: BODY,
                       }}
                     >
-                      À espera de resposta
+                      {t('friends.awaiting')}
                     </Text>
                   </View>
                 </View>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Cancelar pedido"
+                  accessibilityLabel={t('friends.cancel')}
                   onPress={() => void remove(r.userId)}
                   style={({ pressed }) => ({
                     width: spacing[12],
@@ -357,7 +359,7 @@ export default function FriendsScreen() {
 
       <View>
         <SectionTitle
-          title="Os teus amigos"
+          title={t('friends.your_friends')}
           action={
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[1] }}>
               {loading ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
@@ -368,7 +370,7 @@ export default function FriendsScreen() {
                   fontFamily: BODY,
                 }}
               >
-                {friends.length} {friends.length === 1 ? 'amigo' : 'amigos'}
+                {t('friends.count', { n: friends.length })}
               </Text>
             </View>
           }
@@ -386,9 +388,9 @@ export default function FriendsScreen() {
             >
               {canUse
                 ? loaded
-                  ? 'Ainda não tens amigos. Procura alguém pelo username!'
-                  : 'A carregar amigos…'
-                : 'Inicia sessão para ver os teus amigos.'}
+                  ? t('friends.empty')
+                  : t('friends.loading')
+                : t('friends.signin_view')}
             </Text>
           </GameCard>
         ) : (
@@ -419,7 +421,7 @@ export default function FriendsScreen() {
                       fontFamily: BODY,
                     }}
                   >
-                    {f.username ?? 'Jogador'}
+                    {f.username ?? t('home.player_name')}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[1] }}>
                     <Trophy size={12} color={colors.gold} />
@@ -440,11 +442,11 @@ export default function FriendsScreen() {
                   style={{ height: spacing[12], paddingHorizontal: spacing[3] }}
                   textStyle={{ fontSize: typography.fontSize.xs }}
                 >
-                  Desafiar
+                  {t('friends.challenge')}
                 </GameButton>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Remover ${f.username ?? 'amigo'}`}
+                  accessibilityLabel={t('friends.remove', { name: f.username ?? t('profile.friends') })}
                   onPress={() => void remove(f.userId)}
                   style={({ pressed }) => ({
                     width: spacing[12],

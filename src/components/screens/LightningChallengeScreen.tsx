@@ -232,7 +232,7 @@ export function LightningChallengeScreen() {
 
           {/* Recorde */}
           {bestTime !== null && (
-            <div className="grid grid-cols-3 gap-3 mb-6">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-3 mb-6">
               <div>
                 <div className="font-display text-2xl text-gold">{formatTime(bestTime)}</div>
                 <div className="text-[10px] text-muted-foreground uppercase">Melhor tempo</div>

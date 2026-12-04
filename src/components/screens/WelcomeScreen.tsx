@@ -9,7 +9,7 @@ export function WelcomeScreen() {
   const navigate = useApp((s) => s.navigate);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-background overflow-y-auto">
+    <div className="fixed inset-0 z-40 flex flex-col bg-background overflow-y-auto overflow-x-hidden min-h-screen-safe">
       {/* Padrão de fundo */}
       <div className="pointer-events-none absolute inset-0 angolan-pattern" />
       {/* Brilho superior */}

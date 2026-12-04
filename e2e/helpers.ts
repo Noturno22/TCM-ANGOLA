@@ -26,7 +26,7 @@ export async function gotoWelcome(page: Page): Promise<void> {
 export async function enterAsGuest(page: Page): Promise<void> {
   await gotoWelcome(page);
   await page.getByRole('button', { name: 'Continuar como convidado' }).click();
-  await expect(page.getByRole('button', { name: /JOGAR OFFLINE/ })).toBeVisible({
+  await expect(page.getByRole('button', { name: /JOGAR OFFLINE/i })).toBeVisible({
     timeout: 30_000,
   });
 }
@@ -36,15 +36,15 @@ export async function startOfflinePvp(
   page: Page,
   opts: { timeMode?: 'Rápida' | 'Sem relógio' } = {},
 ): Promise<void> {
-  await page.getByRole('button', { name: /JOGAR OFFLINE/ }).click();
+  await page.getByRole('button', { name: /JOGAR OFFLINE/i }).click();
   await expect(
     page.getByRole('main').getByRole('heading', { name: 'MODO DE JOGO' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: /2 Jogadores/ }).click();
+  await page.getByRole('button', { name: /2 Jogadores/i }).click();
   if (opts.timeMode) {
-    await page.getByRole('button', { name: new RegExp(opts.timeMode) }).click();
+    await page.getByRole('button', { name: new RegExp(opts.timeMode, 'i') }).click();
   }
-  await page.getByRole('button', { name: /COMEÇAR PARTIDA/ }).click();
+  await page.getByRole('button', { name: /COMEÇAR PARTIDA/i }).click();
   await expect(page.getByRole('grid', { name: /Tabuleiro/ })).toBeVisible();
 }
 

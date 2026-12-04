@@ -20,6 +20,7 @@ export interface Settings {
   reduceMotion: boolean;
   colorblindMode: boolean;
   vibration: boolean;
+  notificationsEnabled: boolean;
   language: Language;
   aiThinkingDelay: number; // ms (400-900, spec §6)
   backgroundId: string;
@@ -43,6 +44,7 @@ const DEFAULTS: Settings = {
   reduceMotion: false,
   colorblindMode: false,
   vibration: true,
+  notificationsEnabled: true,
   language: 'pt',
   aiThinkingDelay: 650,
   backgroundId: FREE_BACKGROUND_ID,

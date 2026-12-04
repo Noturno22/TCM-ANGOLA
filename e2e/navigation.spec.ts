@@ -14,13 +14,13 @@ test('fluxo de conta: boas-vindas -> Entrar -> voltar como convidado', async ({ 
   ).toBeVisible();
 
   await page.getByRole('button', { name: 'Continuar como convidado' }).click();
-  await expect(page.getByRole('button', { name: /JOGAR OFFLINE/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /JOGAR OFFLINE/i })).toBeVisible();
 });
 
 test('sala -> partida (fallback offline sem sessão)', async ({ page }) => {
   await enterAsGuest(page);
 
-  await page.getByRole('button', { name: /JOGAR ONLINE/ }).click();
+  await page.getByRole('button', { name: /JOGAR ONLINE/i }).click();
   await expect(
     page.getByRole('main').getByRole('heading', { name: 'SALAS' }),
   ).toBeVisible();
@@ -60,7 +60,7 @@ test('tempo esgotado resulta em derrota do jogador com o relógio', async ({ pag
 test('globo das salas: aproximar, afastar e repor o zoom', async ({ page }) => {
   test.setTimeout(90_000);
   await enterAsGuest(page);
-  await page.getByRole('button', { name: /JOGAR ONLINE/ }).click();
+  await page.getByRole('button', { name: /JOGAR ONLINE/i }).click();
   await expect(
     page.getByRole('main').getByRole('heading', { name: 'SALAS' }),
   ).toBeVisible();

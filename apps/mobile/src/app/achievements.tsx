@@ -5,6 +5,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { AchievementIcon } from '@/components/game/achievement-icon';
 import { GameCard, SectionTitle } from '@/components/game/ui';
 import { TiraScreen, alpha } from '@/components/tira';
+import { useT } from '@/lib/i18n/hook';
 import { useProfile, type Achievement } from '@/store/profile';
 import { colors, radii, spacing, typography } from '@/theme';
 
@@ -13,6 +14,7 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 export default function AchievementsScreen() {
   const achievements = useProfile((s) => s.achievements);
+  const { t } = useT();
 
   const { unlocked, locked, pct } = useMemo(() => {
     const u = achievements.filter((a) => a.unlockedAt);
@@ -24,8 +26,8 @@ export default function AchievementsScreen() {
   return (
     <TiraScreen>
       <View>
-        <Text style={SCREEN_TITLE}>CONQUISTAS</Text>
-        <Text style={SCREEN_SUBTITLE}>Desbloqueia todas as conquistas do jogo.</Text>
+        <Text style={SCREEN_TITLE}>{t('achievements.title')}</Text>
+        <Text style={SCREEN_SUBTITLE}>{t('achievements.subtitle')}</Text>
       </View>
 
       <GameCard glow="gold" style={{ padding: spacing[5] }}>
@@ -69,15 +71,15 @@ export default function AchievementsScreen() {
             </View>
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={EYEBROW_GOLD}>Progresso total</Text>
+            <Text style={EYEBROW_GOLD}>{t('achievements.total_progress')}</Text>
             <Text style={PROGRESS_COUNT}>
               {unlocked.length}
               <Text style={PROGRESS_TOTAL}>/{achievements.length}</Text>
             </Text>
             <Text style={PROGRESS_HINT}>
               {unlocked.length === achievements.length
-                ? 'Conquista completa!'
-                : `${locked.length} por desbloquear`}
+                ? t('achievements.complete')
+                : t('achievements.locked_count', { n: locked.length })}
             </Text>
           </View>
         </View>
@@ -105,7 +107,7 @@ export default function AchievementsScreen() {
       {unlocked.length > 0 ? (
         <View>
           <SectionTitle
-            title="Desbloqueadas"
+            title={t('achievements.unlocked')}
             action={
               <View style={SECTION_ACTION}>
                 <Sparkles size={12} color={colors.p1} />
@@ -126,7 +128,7 @@ export default function AchievementsScreen() {
       {locked.length > 0 ? (
         <View>
           <SectionTitle
-            title="Por desbloquear"
+            title={t('achievements.locked')}
             action={
               <View style={SECTION_ACTION}>
                 <Lock size={12} color={colors.textMuted} />
@@ -144,22 +146,26 @@ export default function AchievementsScreen() {
         </View>
       ) : null}
 
-      <Text style={FOOTER}>
-        Continua a jogar para desbloquear novas conquistas. Algumas são muito raras!
-      </Text>
+      <Text style={FOOTER}>{t('achievements.footer')}</Text>
     </TiraScreen>
   );
 }
 
 function AchievementCard({ achievement }: { achievement: Achievement }) {
+  const { t, lang } = useT();
   const unlocked = Boolean(achievement.unlockedAt);
   const date = achievement.unlockedAt
-    ? new Date(achievement.unlockedAt as string).toLocaleDateString('pt-PT', {
+    ? new Date(achievement.unlockedAt as string).toLocaleDateString(lang, {
         day: '2-digit',
         month: '2-digit',
         year: '2-digit',
       })
     : null;
+  const titleKey = `achievement.${achievement.id}.title`;
+  const descKey = `achievement.${achievement.id}.desc`;
+  const title = t(titleKey as never) === titleKey ? achievement.title : t(titleKey as never);
+  const description =
+    t(descKey as never) === descKey ? achievement.description : t(descKey as never);
 
   return (
     <View style={{ width: '48%' }}>
@@ -202,7 +208,7 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
               fontFamily: typography.fontFamily.body,
             }}
           >
-            {achievement.title}
+            {title}
           </Text>
 
           <Text
@@ -217,7 +223,7 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
               fontFamily: typography.fontFamily.body,
             }}
           >
-            {achievement.description}
+            {description}
           </Text>
 
           {unlocked ? (
@@ -235,7 +241,7 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
           ) : (
             <View style={STATUS_ROW}>
               <Lock size={10} color={colors.textMuted} />
-              <Text style={[STATUS_TEXT, { color: colors.textMuted }]}>Bloqueada</Text>
+              <Text style={[STATUS_TEXT, { color: colors.textMuted }]}>{t('achievements.locked_badge')}</Text>
             </View>
           )}
         </View>

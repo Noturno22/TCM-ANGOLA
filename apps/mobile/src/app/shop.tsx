@@ -1,489 +1,249 @@
-import { Check, Coins, Lock } from 'lucide-react-native';
-import type { ReactNode } from 'react';
-import { Text, View, type ViewStyle } from 'react-native';
-import { Defs, G, Line, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
-import { GameButton, GameCard, SectionTitle } from '@/components/game/ui';
+import { useState, type ReactNode } from 'react';
+import { Text, View } from 'react-native';
 import { alpha, TiraScreen } from '@/components/tira';
 import {
-  BOARD_BACKGROUNDS,
-  LINE_STYLES,
-  PIECE_STYLES,
-  type BoardBackgroundDef,
-  type LineStyleDef,
-  type PieceStyleDef,
-} from '@/lib/cosmetics';
+  ShopFilters,
+  type ShopCategory,
+  type ShopTierFilter,
+} from '@/components/shop/ShopFilters';
+import { ShopHeader } from '@/components/shop/ShopHeader';
+import { ShopItemCard } from '@/components/shop/ShopItemCard';
+import { SkinPreview } from '@/components/shop/SkinPreview';
+import {
+  BOARD_SKINS,
+  PIECE_SKINS,
+  type BoardSkin,
+  type PieceSkin,
+  type SkinId,
+} from '@/lib/boardSkins';
 import { toast } from '@/lib/toast';
+import { useT } from '@/lib/i18n/hook';
+import { useAppearance } from '@/store/appearance';
 import { useProfile } from '@/store/profile';
-import { useSettings, type CosmeticKind } from '@/store/settings';
 import { colors, radii, spacing, typography } from '@/theme';
 
-const BODY = typography.fontFamily.body;
-const DISPLAY = typography.fontFamily.display;
-
-const SOLID_BACKGROUNDS: Record<string, string> = {
-  bg_white: colors.surfaceAlt,
-  bg_paper: '#FAF7F0',
-  bg_diamond: '#F4F1E8',
-};
-
-const GRADIENT_BACKGROUNDS: Record<string, { offset: string; color: string }[]> = {
-  bg_sunset: [
-    { offset: '0', color: '#FFF3E0' },
-    { offset: '0.55', color: '#FFCC80' },
-    { offset: '1', color: '#FF8A65' },
-  ],
-  bg_night: [
-    { offset: '0', color: '#10141C' },
-    { offset: '0.6', color: '#1B2233' },
-    { offset: '1', color: '#26324A' },
-  ],
-};
-
-const LINE_COORDS: readonly [number, number, number, number][] = [
-  [14, 14, 66, 14],
-  [14, 40, 66, 40],
-  [14, 66, 66, 66],
-  [14, 14, 14, 66],
-  [40, 14, 40, 66],
-  [66, 14, 66, 66],
-  [14, 14, 66, 66],
-  [66, 14, 14, 66],
-];
-
-const PREVIEW_BOX: ViewStyle = {
-  height: 80,
-  borderRadius: radii.lg,
-  borderWidth: 1,
-  borderColor: colors.border,
-  overflow: 'hidden',
-};
-
 export default function ShopScreen() {
+  const { t } = useT();
+  const [category, setCategory] = useState<ShopCategory>('pieces');
+  const [tier, setTier] = useState<ShopTierFilter>('all');
+
   const coins = useProfile((s) => s.coins);
   const spendCoins = useProfile((s) => s.spendCoins);
-  const owned = useSettings((s) => s.ownedCosmetics);
-  const backgroundId = useSettings((s) => s.backgroundId);
-  const lineStyleId = useSettings((s) => s.lineStyleId);
-  const pieceStyleId = useSettings((s) => s.pieceStyleId);
-  const ownCosmetic = useSettings((s) => s.ownCosmetic);
-  const equipCosmetic = useSettings((s) => s.equipCosmetic);
+  const ownedSkinIds = useAppearance((s) => s.ownedSkinIds);
+  const boardSkinId = useAppearance((s) => s.boardSkinId);
+  const pieceSkinId = useAppearance((s) => s.pieceSkinId);
+  const setBoardSkin = useAppearance((s) => s.setBoardSkin);
+  const setPieceSkin = useAppearance((s) => s.setPieceSkin);
+  const ownSkin = useAppearance((s) => s.ownSkin);
 
-  const ownedSet = new Set(owned);
-  const equippedId: Record<CosmeticKind, string> = {
-    background: backgroundId,
-    line: lineStyleId,
-    piece: pieceStyleId,
-  };
+  const ownedSet = new Set<SkinId>(ownedSkinIds);
+  const ownedCount = [...BOARD_SKINS, ...PIECE_SKINS].filter((skin) =>
+    ownedSet.has(skin.id),
+  ).length;
+  const totalCount = BOARD_SKINS.length + PIECE_SKINS.length;
 
-  const handleAction = (kind: CosmeticKind, id: string, price: number) => {
-    if (ownedSet.has(id)) {
-      equipCosmetic(kind, id);
-      toast('Cosmético equipado');
+  const visiblePieces = PIECE_SKINS.filter(
+    (skin) => tier === 'all' || skin.tier === tier,
+  );
+  const visibleBoards = BOARD_SKINS.filter(
+    (skin) => tier === 'all' || skin.tier === tier,
+  );
+  const visibleCount = category === 'pieces' ? visiblePieces.length : visibleBoards.length;
+
+  function purchaseAndEquip(id: SkinId, price: number, label: string, equip: () => void) {
+    const alreadyOwned = ownedSet.has(id);
+    if (price === 0 && !alreadyOwned) ownSkin(id);
+    if (alreadyOwned || price === 0) {
+      equip();
+      toast(t('shop.equipped', { label }));
       return;
     }
     if (!spendCoins(price)) {
-      toast('KZ insuficiente', { description: 'Ganha mais KZ jogando partidas.' });
+      toast(t('shop.insufficient'), {
+        description: t('shop.insufficient_desc', { missing: price - coins, label }),
+      });
       return;
     }
-    ownCosmetic(id);
-    equipCosmetic(kind, id);
-    toast('Comprado e equipado!', { description: `-${price} KZ` });
-  };
+    ownSkin(id);
+    equip();
+    toast(t('shop.bought'), { description: `${label} · -${price} KZ` });
+  }
+
+  function renderPiece(skin: PieceSkin) {
+    return (
+      <View key={skin.id} style={{ width: '48%' }}>
+        <ShopItemCard
+          testID={`shop-piece-${skin.id}`}
+          label={skin.label}
+          description={skin.description}
+          tier={skin.tier}
+          price={skin.price}
+          coins={coins}
+          owned={ownedSet.has(skin.id)}
+          equipped={pieceSkinId === skin.id}
+          preview={
+            <SkinPreview
+              kind="piece"
+              p1={skin.p1}
+              p2={skin.p2}
+              aspect={skin.aspect}
+            />
+          }
+          onAction={() =>
+            purchaseAndEquip(skin.id, skin.price, skin.label, () => setPieceSkin(skin.id))
+          }
+        />
+      </View>
+    );
+  }
+
+  function renderBoard(skin: BoardSkin) {
+    return (
+      <View key={skin.id} style={{ width: '48%' }}>
+        <ShopItemCard
+          testID={`shop-board-${skin.id}`}
+          label={skin.label}
+          description={skin.description}
+          tier={skin.tier}
+          price={skin.price}
+          coins={coins}
+          owned={ownedSet.has(skin.id)}
+          equipped={boardSkinId === skin.id}
+          preview={<SkinPreview kind="board" source={skin.thumbnail} />}
+          onAction={() =>
+            purchaseAndEquip(skin.id, skin.price, skin.label, () => setBoardSkin(skin.id))
+          }
+        />
+      </View>
+    );
+  }
 
   return (
     <TiraScreen>
-      <View style={{ gap: spacing[6] }}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            gap: spacing[3],
-          }}
-        >
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text
-              style={{
-                  fontFamily: DISPLAY,
-                  fontSize: typography.fontSize['3xl'],
-                  letterSpacing: 0.844,
-                color: colors.text,
-              }}
-            >
-              LOJA
-            </Text>
-            <Text
-              style={{
-                marginTop: spacing[1],
-                fontSize: typography.fontSize.sm,
-                color: colors.textMuted,
-                fontFamily: BODY,
-              }}
-            >
-              Personaliza o teu tabuleiro, linhas e peças.
-            </Text>
-          </View>
+      <View style={{ gap: spacing[5] }}>
+        <ShopHeader coins={coins} ownedCount={ownedCount} totalCount={totalCount} />
+
+        <ShopFilters
+          category={category}
+          tier={tier}
+          onCategoryChange={setCategory}
+          onTierChange={setTier}
+        />
+
+        {visibleCount === 0 ? (
           <View
+            testID="shop-empty"
             style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-              borderRadius: radii.pill,
-              backgroundColor: colors.surfaceAlt,
+              borderRadius: radii.xl,
               borderWidth: 1,
+              borderStyle: 'dashed',
               borderColor: colors.border,
-              paddingLeft: spacing[3],
-              paddingRight: 6,
-              paddingVertical: spacing[2],
-              flexShrink: 0,
+              backgroundColor: alpha(colors.surface, 0.4),
+              padding: spacing[6],
+              alignItems: 'center',
             }}
           >
-            <Coins size={16} color={colors.gold} />
             <Text
               style={{
+                fontFamily: typography.fontFamily.body,
                 fontSize: typography.fontSize.sm,
-                fontWeight: typography.fontWeight.semibold,
-                color: colors.text,
-                fontVariant: ['tabular-nums'],
-                fontFamily: BODY,
-              }}
-            >
-              {coins.toLocaleString('pt-PT')}
-            </Text>
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: typography.fontWeight.medium,
                 color: colors.textMuted,
-                fontFamily: BODY,
+                textAlign: 'center',
               }}
             >
-              KZ
+              {t('shop.empty')}
             </Text>
           </View>
-        </View>
-
-        <Section title="Fundos do tabuleiro">
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            {BOARD_BACKGROUNDS.map((item) => (
-              <View key={item.id} style={{ width: '48%' }}>
-                <ShopItem
-                  name={item.name}
-                  price={item.price}
-                  owned={ownedSet.has(item.id)}
-                  equipped={equippedId.background === item.id}
-                  canAfford={coins >= item.price}
-                  preview={<BackgroundPreview def={item} />}
-                  onAction={() => handleAction('background', item.id, item.price)}
-                />
-              </View>
-            ))}
+        ) : (
+          <View style={{ gap: spacing[5] }}>
+            {category === 'pieces' ? (
+              <>
+                {visiblePieces.some((skin) => skin.tier === 'free') ? (
+                  <CollectionSection title={t('shop.classic')} count={visiblePieces.filter((s) => s.tier === 'free').length}>
+                    {visiblePieces.filter((skin) => skin.tier === 'free').map(renderPiece)}
+                  </CollectionSection>
+                ) : null}
+                {visiblePieces.some((skin) => skin.tier === 'premium') ? (
+                  <CollectionSection title={t('shop.premium')} count={visiblePieces.filter((s) => s.tier === 'premium').length}>
+                    {visiblePieces.filter((skin) => skin.tier === 'premium').map(renderPiece)}
+                  </CollectionSection>
+                ) : null}
+              </>
+            ) : (
+              <CollectionSection title={t('shop.boards')} count={visibleBoards.length}>
+                {visibleBoards.map(renderBoard)}
+              </CollectionSection>
+            )}
           </View>
-        </Section>
-
-        <Section title="Estilo das linhas">
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            {LINE_STYLES.map((item) => (
-              <View key={item.id} style={{ width: '48%' }}>
-                <ShopItem
-                  name={item.name}
-                  price={item.price}
-                  owned={ownedSet.has(item.id)}
-                  equipped={equippedId.line === item.id}
-                  canAfford={coins >= item.price}
-                  preview={<LinePreview def={item} />}
-                  onAction={() => handleAction('line', item.id, item.price)}
-                />
-              </View>
-            ))}
-          </View>
-        </Section>
-
-        <Section title="Estilo das peças">
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            {PIECE_STYLES.map((item) => (
-              <View key={item.id} style={{ width: '48%' }}>
-                <ShopItem
-                  name={item.name}
-                  price={item.price}
-                  owned={ownedSet.has(item.id)}
-                  equipped={equippedId.piece === item.id}
-                  canAfford={coins >= item.price}
-                  preview={<PiecePreview def={item} />}
-                  onAction={() => handleAction('piece', item.id, item.price)}
-                />
-              </View>
-            ))}
-          </View>
-        </Section>
+        )}
 
         <Text
           style={{
             paddingTop: spacing[2],
+            fontFamily: typography.fontFamily.body,
             fontSize: 10,
             lineHeight: 16,
             color: colors.textMuted,
-            fontFamily: BODY,
             textAlign: 'center',
           }}
         >
-          Os cosméticos gratuitos estão sempre disponíveis. Ganhas KZ a cada partida jogada.
+          {t('shop.note')}
         </Text>
       </View>
     </TiraScreen>
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View>
-      <SectionTitle title={title} />
-      {children}
-    </View>
-  );
-}
-
-function ShopItem({
-  name,
-  price,
-  owned,
-  equipped,
-  canAfford,
-  preview,
-  onAction,
+function CollectionSection({
+  title,
+  count,
+  children,
 }: {
-  name: string;
-  price: number;
-  owned: boolean;
-  equipped: boolean;
-  canAfford: boolean;
-  preview: ReactNode;
-  onAction: () => void;
+  title: string;
+  count: number;
+  children: ReactNode;
 }) {
   return (
-    <GameCard
-      glow={equipped ? 'gold' : null}
-      style={{
-        padding: spacing[3],
-        gap: spacing[3],
-        borderColor: equipped ? alpha(colors.gold, 0.6) : alpha(colors.white, 0.04),
-      }}
-    >
-      <View style={{ position: 'relative' }}>
-        {preview}
-        {equipped ? (
-          <View
-            style={{
-              position: 'absolute',
-              top: -4,
-              right: -4,
-              width: 24,
-              height: 24,
-              borderRadius: radii.pill,
-              backgroundColor: colors.gold,
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 1,
-            }}
-          >
-            <Check size={14} color={colors.primaryForeground} />
-          </View>
-        ) : null}
-      </View>
-
-      <Text
-        numberOfLines={2}
+    <View style={{ gap: spacing[3] }}>
+      <View
         style={{
-          minHeight: 36,
-          fontSize: typography.fontSize.sm,
-          fontWeight: typography.fontWeight.semibold,
-          lineHeight: 18,
-          color: colors.text,
-          fontFamily: BODY,
-        }}
-      >
-        {name}
-      </Text>
-
-      {equipped ? (
-        <View
-          style={{
-            height: 40,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: spacing[1],
-            borderRadius: radii.xl,
-            backgroundColor: alpha(colors.gold, 0.15),
-          }}
-        >
-          <Check size={16} color={colors.gold} />
-          <Text
-            style={{
-              fontSize: typography.fontSize.xs,
-              fontWeight: typography.fontWeight.semibold,
-              color: colors.gold,
-              fontFamily: BODY,
-            }}
-          >
-            Equipado
-          </Text>
-        </View>
-      ) : owned ? (
-        <GameButton
-          variant="outline"
-          onPress={onAction}
-          style={{ width: '100%', height: spacing[12] }}
-          textStyle={{ fontSize: typography.fontSize.xs }}
-        >
-          Equipar
-        </GameButton>
-      ) : (
-        <GameButton
-          variant="primary"
-          onPress={onAction}
-          disabled={!canAfford}
-          style={{ width: '100%', height: spacing[12] }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[1] }}>
-            {canAfford ? (
-              <Coins size={14} color={colors.primaryForeground} />
-            ) : (
-              <Lock size={14} color={colors.primaryForeground} />
-            )}
-            <Text
-              style={{
-                fontSize: typography.fontSize.xs,
-                fontWeight: typography.fontWeight.semibold,
-                color: colors.primaryForeground,
-                fontFamily: BODY,
-              }}
-            >
-              {`${price} KZ`}
-            </Text>
-          </View>
-        </GameButton>
-      )}
-    </GameCard>
-  );
-}
-
-function BackgroundPreview({ def }: { def: BoardBackgroundDef }) {
-  const stops = GRADIENT_BACKGROUNDS[def.id];
-  if (stops) {
-    const gradientId = `bg-${def.id}`;
-    return (
-      <View style={PREVIEW_BOX}>
-        <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient
-              id={gradientId}
-              x1={0}
-              y1={0}
-              x2={0}
-              y2={100}
-              gradientUnits="userSpaceOnUse"
-            >
-              {stops.map((stop) => (
-                <Stop key={stop.offset} offset={stop.offset} stopColor={stop.color} />
-              ))}
-            </LinearGradient>
-          </Defs>
-          <Rect x={0} y={0} width={100} height={100} fill={`url(#${gradientId})`} />
-        </Svg>
-      </View>
-    );
-  }
-
-  return (
-    <View style={PREVIEW_BOX}>
-      <View style={{ flex: 1, backgroundColor: SOLID_BACKGROUNDS[def.id] ?? colors.surface }} />
-    </View>
-  );
-}
-
-function LinePreview({ def }: { def: LineStyleDef }) {
-  const stroke = def.stroke === 'var(--board-line)' ? colors.textMuted : def.stroke;
-  const dash = def.strokeDasharray
-    ? def.strokeDasharray
-        .split(/\s+/)
-        .map((value) => Number(value))
-        .filter((value) => Number.isFinite(value))
-    : undefined;
-  const linecap = (def.strokeLinecap ?? 'round') as 'butt' | 'round' | 'square';
-
-  return (
-    <View
-      style={[
-        PREVIEW_BOX,
-        {
-          backgroundColor: colors.white,
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
-      ]}
-    >
-      <Svg width={64} height={64} viewBox="0 0 80 80">
-        <G
-          stroke={stroke}
-          strokeWidth={def.strokeWidth * 0.25}
-          strokeLinecap={linecap}
-          strokeDasharray={dash}
-        >
-          {LINE_COORDS.map(([x1, y1, x2, y2], index) => (
-            <Line key={index} x1={x1} y1={y1} x2={x2} y2={y2} />
-          ))}
-        </G>
-      </Svg>
-    </View>
-  );
-}
-
-function PiecePreview({ def }: { def: PieceStyleDef }) {
-  const p1 = cssBackgroundColor(def.p1, colors.p1);
-  const p2 = cssBackgroundColor(def.p2, colors.p2);
-
-  return (
-    <View
-      style={[
-        PREVIEW_BOX,
-        {
-          backgroundColor: colors.surfaceAlt,
           flexDirection: 'row',
           alignItems: 'center',
-          justifyContent: 'center',
-          gap: spacing[3],
-        },
-      ]}
-    >
-      <View
-        style={{
-          width: 36,
-          height: 36,
-          borderRadius: radii.pill,
-          backgroundColor: p1,
-          borderWidth: 1,
-          borderColor: 'rgba(0, 0, 0, 0.25)',
+          gap: spacing[2],
         }}
-      />
-      <View
-        style={{
-          width: 36,
-          height: 36,
-          borderRadius: radii.pill,
-          backgroundColor: p2,
-          borderWidth: 1,
-          borderColor: 'rgba(0, 0, 0, 0.25)',
-        }}
-      />
+      >
+        <Text
+          style={{
+            fontFamily: typography.fontFamily.display,
+            fontSize: typography.fontSize.lg,
+            color: colors.text,
+          }}
+        >
+          {title}
+        </Text>
+        <View
+          style={{
+            minWidth: 22,
+            borderRadius: radii.pill,
+            backgroundColor: alpha(colors.gold, 0.14),
+            paddingHorizontal: spacing[2],
+            paddingVertical: 2,
+            alignItems: 'center',
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: typography.fontFamily.body,
+              fontSize: 10,
+              fontWeight: typography.fontWeight.bold,
+              color: colors.gold,
+            }}
+          >
+            {count}
+          </Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing[3] }}>{children}</View>
     </View>
   );
-}
-
-function cssBackgroundColor(value: unknown, fallback: string): string {
-  if (value && typeof value === 'object' && 'backgroundColor' in value) {
-    const background = (value as { backgroundColor?: unknown }).backgroundColor;
-    if (typeof background === 'string') return background;
-  }
-  return fallback;
 }

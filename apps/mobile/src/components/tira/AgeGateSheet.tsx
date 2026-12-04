@@ -1,14 +1,14 @@
 /**
- * AgeGateSheet — diálogo de verificação de idade (18+) para salas com aposta.
+ * AgeGateSheet — verificação 18+ para salas com aposta (moeda virtual KZ).
  *
- * Port do AgeGateDialog web. Só recolhe a data de nascimento e envia-a ao
- * servidor (`set_birthdate`); a elegibilidade é sempre decidida no servidor.
- * Nunca mostramos a data a terceiros.
+ * Confirmação simples de maioridade. A elegibilidade final é sempre validada
+ * no servidor; aqui só registamos a confirmação do utilizador.
  */
 import { useState } from 'react';
-import { Modal, TextInput, View } from 'react-native';
+import { Modal, Pressable, View } from 'react-native';
+import { Check } from 'lucide-react-native';
 import { TiraButton, TiraCard, TiraHeading, TiraText, alpha } from '@/components/tira';
-import { isAdultBirthdate, maxBirthdateForAdult } from '@/lib/online/age';
+import { maxBirthdateForAdult } from '@/lib/online/age';
 import { useAge } from '@/store/age';
 import { colors, radii, spacing } from '@/theme';
 
@@ -21,35 +21,48 @@ interface AgeGateSheetProps {
 
 export function AgeGateSheet({ visible, onClose, onVerified }: AgeGateSheetProps) {
   const save = useAge((s) => s.save);
-  const [birthdate, setBirthdate] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
 
-  const max = maxBirthdateForAdult();
-  const tooYoung = 'Tens de ter pelo menos 18 anos para apostar moeda virtual.';
+  const close = () => {
+    setConfirmed(false);
+    setError(null);
+    setSaveFailed(false);
+    onClose();
+  };
 
   const submit = async () => {
-    if (!birthdate || busy) return;
-    const wellFormed = /^\d{4}-\d{2}-\d{2}$/.test(birthdate);
-    if (!wellFormed || !isAdultBirthdate(birthdate)) {
-      setError(tooYoung);
-      return;
-    }
+    if (!confirmed || busy) return;
     setBusy(true);
     setError(null);
-    const isAdult = await save(birthdate);
+    setSaveFailed(false);
+    const isAdult = await save(maxBirthdateForAdult());
     setBusy(false);
     if (isAdult) {
-      setBirthdate('');
+      setConfirmed(false);
       onClose();
       onVerified?.();
     } else {
-      setError(tooYoung);
+      setSaveFailed(true);
+      setError(
+        'Não foi possível confirmar a idade no servidor. Podes tentar jogar mesmo assim — o servidor volta a validar.',
+      );
     }
   };
 
+  /** Em erro de save, deixa avançar: `join_matchmaking` revalida 18+. */
+  const continueAnyway = () => {
+    setConfirmed(false);
+    setError(null);
+    setSaveFailed(false);
+    onClose();
+    onVerified?.();
+  };
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <View
         style={{
           flex: 1,
@@ -75,7 +88,9 @@ export function AgeGateSheet({ visible, onClose, onVerified }: AgeGateSheetProps
                 <TiraText style={{ fontSize: 22 }}>🛡️</TiraText>
               </View>
               <View style={{ flex: 1 }}>
-                <TiraHeading level="h3" style={{ fontSize: 22.5, letterSpacing: 0.5625, lineHeight: 31.5 }}>Verificação de idade</TiraHeading>
+                <TiraHeading level="h3" style={{ fontSize: 22.5, letterSpacing: 0.5625, lineHeight: 31.5 }}>
+                  Verificação de idade
+                </TiraHeading>
                 <TiraText size="xs" variant="muted">
                   Salas com aposta são só para maiores de 18 anos.
                 </TiraText>
@@ -83,46 +98,48 @@ export function AgeGateSheet({ visible, onClose, onVerified }: AgeGateSheetProps
             </View>
 
             <TiraText size="xs" variant="muted">
-              Indicamos apenas a tua data de nascimento para confirmar que tens 18 anos ou mais. A
-              aposta é em <TiraText size="xs" weight="semibold">moeda virtual (KZ)</TiraText> — nunca
-              dinheiro real.
+              A aposta é em <TiraText size="xs" weight="semibold">moeda virtual (KZ)</TiraText> — nunca
+              dinheiro real. Confirma a tua idade para continuar.
             </TiraText>
 
-            <View style={{ gap: spacing[2] }}>
-              <TiraText
-                size="xs"
-                weight="semibold"
-                variant="muted"
-                style={{ textTransform: 'uppercase', letterSpacing: 1 }}
-              >
-                Data de nascimento
-              </TiraText>
-              <TextInput
-                value={birthdate}
-                onChangeText={(v) => {
-                  setBirthdate(v);
-                  setError(null);
-                }}
-                placeholder="AAAA-MM-DD"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="numbers-and-punctuation"
-                autoCapitalize="none"
-                maxLength={10}
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: confirmed }}
+              accessibilityLabel="Confirmo que tenho 18 anos ou mais"
+              onPress={() => {
+                setConfirmed((v) => !v);
+                setError(null);
+              }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing[3],
+                minHeight: 48,
+                paddingHorizontal: spacing[3],
+                borderRadius: radii.lg,
+                borderWidth: 1,
+                borderColor: confirmed ? alpha(colors.gold, 0.5) : colors.border,
+                backgroundColor: alpha(colors.surface, 0.6),
+              }}
+            >
+              <View
                 style={{
-                  height: 44,
-                  borderRadius: radii.lg,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  backgroundColor: alpha(colors.surface, 0.6),
-                  paddingHorizontal: spacing[3],
-                  color: colors.text,
-                  fontSize: 15.75,
+                  width: 22,
+                  height: 22,
+                  borderRadius: radii.sm,
+                  borderWidth: 2,
+                  borderColor: confirmed ? colors.gold : colors.border,
+                  backgroundColor: confirmed ? colors.gold : colors.transparent,
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
-              />
-              <TiraText size="xs" variant="muted">
-                {`Formato AAAA-MM-DD (ex.: 1995-06-20). Máx. para adulto: ${max}.`}
+              >
+                {confirmed ? <Check width={14} height={14} color={colors.primaryForeground} /> : null}
+              </View>
+              <TiraText size="sm" style={{ flex: 1 }}>
+                Confirmo que tenho 18 anos ou mais
               </TiraText>
-            </View>
+            </Pressable>
 
             {error ? (
               <TiraText size="xs" variant="p2">
@@ -131,17 +148,23 @@ export function AgeGateSheet({ visible, onClose, onVerified }: AgeGateSheetProps
             ) : null}
 
             <View style={{ flexDirection: 'row', gap: spacing[2] }}>
-              <TiraButton variant="outline" style={{ flex: 1 }} onPress={onClose} disabled={busy}>
+              <TiraButton variant="outline" style={{ flex: 1 }} onPress={close} disabled={busy}>
                 Cancelar
               </TiraButton>
-              <TiraButton
-                variant="gold"
-                style={{ flex: 1 }}
-                onPress={() => void submit()}
-                disabled={!birthdate || busy}
-              >
-                {busy ? 'A confirmar…' : 'Confirmar'}
-              </TiraButton>
+              {saveFailed ? (
+                <TiraButton variant="gold" style={{ flex: 1 }} onPress={continueAnyway} disabled={busy}>
+                  Continuar
+                </TiraButton>
+              ) : (
+                <TiraButton
+                  variant="gold"
+                  style={{ flex: 1 }}
+                  onPress={() => void submit()}
+                  disabled={!confirmed || busy}
+                >
+                  {busy ? 'A confirmar…' : 'Confirmar'}
+                </TiraButton>
+              )}
             </View>
           </View>
         </TiraCard>

@@ -20,6 +20,12 @@ import { playSound, setMusicState, type MusicState } from '@/lib/sound';
 
 export type GameMode = 'pvp' | 'pve' | 'cvc' | 'practice';
 
+export interface GameEndResult {
+  deltas: { xp: number; elo: number; coins: number };
+  leveledUp: boolean;
+  unlockedAchievements: { icon: string; title: string }[];
+}
+
 interface GameStore {
   state: GameState;
   mode: GameMode;
@@ -40,6 +46,7 @@ interface GameStore {
   /** Ameaças ativas do adversário (para modo tutorial) */
   currentThreats: ReturnType<typeof getThreats>;
   showThreats: boolean;
+  lastResult: GameEndResult | null;
 
   startGame: (opts: {
     mode: GameMode;
@@ -56,9 +63,21 @@ interface GameStore {
   undo: () => void;
   toggleThreats: () => void;
   aiMove: () => void;
+  stopGame: () => void;
 }
 
 const emptyThreats: ReturnType<typeof getThreats> = [];
+
+const aiTimers: ReturnType<typeof setTimeout>[] = [];
+
+function scheduleAiMove(delay: number, run: () => void): void {
+  aiTimers.push(setTimeout(run, delay));
+}
+
+function cancelAiTimers(): void {
+  for (const id of aiTimers) clearTimeout(id);
+  aiTimers.length = 0;
+}
 
 export const useGame = create<GameStore>((set, get) => ({
   state: createGame(),
@@ -77,8 +96,10 @@ export const useGame = create<GameStore>((set, get) => ({
   stateHistory: [],
   currentThreats: emptyThreats,
   showThreats: false,
+  lastResult: null,
 
   startGame: ({ mode, difficulty = 'medium', humanSide = 'P1', showThreats = false, timePerTurn = 45 }) => {
+    cancelAiTimers();
     const state = createGame();
     set({
       state,
@@ -97,12 +118,13 @@ export const useGame = create<GameStore>((set, get) => ({
       stateHistory: [state],
       currentThreats: getThreats(state, state.currentPlayer === 'P1' ? 'P2' : 'P1'),
       showThreats,
+      lastResult: null,
     });
     playSound('start');
     setMusicState('match');
     // Se a IA joga primeiro (cvc, ou pve com humanSide=P2)
     if (mode === 'cvc' || ((mode === 'pve' || mode === 'practice') && humanSide === 'P2')) {
-      setTimeout(() => get().aiMove(), 500);
+      scheduleAiMove(500, () => get().aiMove());
     }
   },
 
@@ -169,19 +191,19 @@ export const useGame = create<GameStore>((set, get) => ({
       if (!isGameOver(newState)) {
         const g = get();
         if (g.mode === 'cvc') {
-          setTimeout(() => g.aiMove(), 400);
+          scheduleAiMove(400, () => g.aiMove());
           return;
         }
         if (g.mode === 'pve') {
           if (newState.currentPlayer !== g.humanSide) {
             set({ isAiThinking: true });
-            setTimeout(() => g.aiMove(), 500 + Math.random() * 400);
+            scheduleAiMove(500 + Math.random() * 400, () => g.aiMove());
           }
         }
         if (g.mode === 'practice') {
           if (newState.currentPlayer !== g.humanSide) {
             set({ isAiThinking: true });
-            setTimeout(() => g.aiMove(), 500 + Math.random() * 400);
+            scheduleAiMove(500 + Math.random() * 400, () => g.aiMove());
           }
         }
       }
@@ -243,10 +265,10 @@ export const useGame = create<GameStore>((set, get) => ({
     }
     if (!isGameOver(newState)) {
       if (mode === 'cvc') {
-        setTimeout(() => get().aiMove(), 500);
+        scheduleAiMove(500, () => get().aiMove());
       } else if ((mode === 'pve' || mode === 'practice') && newState.currentPlayer !== humanSide) {
         set({ isAiThinking: true });
-        setTimeout(() => get().aiMove(), 500 + Math.random() * 400);
+        scheduleAiMove(500 + Math.random() * 400, () => get().aiMove());
       }
     }
   },
@@ -254,6 +276,7 @@ export const useGame = create<GameStore>((set, get) => ({
   resign: () => {
     const { state, humanSide } = get();
     if (isGameOver(state)) return;
+    cancelAiTimers();
     // O humano desiste → adversário ganha
     const winner: PlayerId = humanSide === 'P1' ? 'P2' : 'P1';
     const newState: GameState = {
@@ -270,6 +293,7 @@ export const useGame = create<GameStore>((set, get) => ({
   forfeit: (loser) => {
     const { state, mode, humanSide } = get();
     if (isGameOver(state)) return;
+    cancelAiTimers();
     const winner: PlayerId = loser === 'P1' ? 'P2' : 'P1';
     const newState: GameState = {
       ...state,
@@ -292,6 +316,7 @@ export const useGame = create<GameStore>((set, get) => ({
     // Undo só em pvp, pve ou practice (desfaz 2 plies: humano + IA)
     if (mode === 'cvc') return;
     if (stateHistory.length < 2) return;
+    cancelAiTimers();
     // Em modo Treino Livre, undo desfaz 1 ply de cada vez (controlo total)
     const steps = mode === 'practice'
       ? 1
@@ -312,6 +337,12 @@ export const useGame = create<GameStore>((set, get) => ({
   },
 
   toggleThreats: () => set((s) => ({ showThreats: !s.showThreats })),
+
+  stopGame: () => {
+    cancelAiTimers();
+    set({ isAiThinking: false, selectedSquare: null, validTargets: [] });
+    setMusicState('idle');
+  },
 }));
 
 /**
@@ -327,16 +358,25 @@ function endMusicStateFor(winner: PlayerId, mode: GameMode, humanSide: PlayerId)
   return 'win';
 }
 
-/** Regista a partida no perfil. */
+/** Regista a partida no perfil e captura delta de recompensas. */
 function recordCurrentMatch(
   store: GameStore,
   finalState: GameState,
   reason?: MatchRecord['reason'],
 ) {
   const { mode, difficulty, humanSide, startTime } = store;
-  // Modo Treino Livre: não regista no perfil nem afeta estatísticas
-  if (mode === 'practice') return;
+  if (mode === 'practice') {
+    useGame.setState({ lastResult: null });
+    return;
+  }
   const profile = useProfile.getState();
+  const before = {
+    xp: profile.xp,
+    level: profile.level,
+    elo: profile.elo,
+    coins: profile.coins,
+    unlocked: new Set(profile.achievements.filter((a) => a.unlockedAt).map((a) => a.id)),
+  };
   const opponent =
     mode === 'pve'
       ? `IA ${difficulty === 'easy' ? 'Fácil' : difficulty === 'medium' ? 'Média' : difficulty === 'hard' ? 'Difícil' : 'Perfeita'}`
@@ -353,5 +393,19 @@ function recordCurrentMatch(
     moveCount: finalState.moveCount,
     durationSec: Math.round((Date.now() - startTime) / 1000),
     reason: reason ?? (finalState.status === 'DRAW' ? 'REPETITION' : 'LINE'),
+  });
+  const after = useProfile.getState();
+  useGame.setState({
+    lastResult: {
+      deltas: {
+        xp: after.xp - before.xp,
+        elo: after.elo - before.elo,
+        coins: after.coins - before.coins,
+      },
+      leveledUp: after.level > before.level,
+      unlockedAchievements: after.achievements
+        .filter((a) => a.unlockedAt && !before.unlocked.has(a.id))
+        .map((a) => ({ icon: a.icon, title: a.title })),
+    },
   });
 }

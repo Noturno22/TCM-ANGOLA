@@ -7,8 +7,8 @@
  * aproximado com gradientes radiais/lineares já suaves. No expo web os
  * filtros SVG do DOM funcionam quando suportados.
  */
-import { useId } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { memo, useId } from 'react';
+import { View } from 'react-native';
 import {
   Defs,
   Ellipse,
@@ -45,13 +45,11 @@ const SPARKLES: { x: number; y: number; s: number; c: string; d: number }[] = [
 const STAR_D =
   'M0 -6 C1 -1.9 1.9 -1 6 0 C1.9 1 1 1.9 0 6 C-1 1.9 -1.9 1 -6 0 C-1.9 -1 -1 -1.9 0 -6 Z';
 
-export function ArenaBackground() {
+export const ArenaBackground = memo(function ArenaBackground() {
   const reduceMotion = useSettings((s) => s.reduceMotion);
   const rawId = useId();
   const uid = rawId.replace(/:/g, '').replace(/[^a-zA-Z0-9]/g, '');
-  const { width, height } = useWindowDimensions();
 
-  // viewBox fixo do web (1080×1440) com slice — escala para o ecrã
   const vbW = 1080;
   const vbH = 1440;
 
@@ -64,15 +62,15 @@ export function ArenaBackground() {
         position: 'absolute',
         top: 0,
         left: 0,
-        width,
-        height,
+        width: '100%',
+        height: '100%',
         overflow: 'hidden',
         zIndex: 0,
       }}
     >
       <Svg
-        width={width}
-        height={height}
+        width="100%"
+        height="100%"
         viewBox={`0 0 ${vbW} ${vbH}`}
         preserveAspectRatio="xMidYMid slice"
       >
@@ -113,7 +111,8 @@ export function ArenaBackground() {
           </RadialGradient>
         </Defs>
 
-        {/* Base */}
+        <G>
+          {/* Base */}
         <Rect width={vbW} height={vbH} fill={`url(#${uid}-base)`} />
 
         {/* Brilhos verdes — cantos e base */}
@@ -174,7 +173,7 @@ export function ArenaBackground() {
         {/* Vinheta */}
         <Rect width={vbW} height={vbH} fill={`url(#${uid}-vig)`} />
 
-        {/* Estrelas cintilantes */}
+        {/* Estrelas cintilantes (estáticas — sem animação na JS thread) */}
         <G>
           {SPARKLES.map((sp, i) => (
             <Path
@@ -186,7 +185,8 @@ export function ArenaBackground() {
             />
           ))}
         </G>
+        </G>
       </Svg>
     </View>
   );
-}
+});

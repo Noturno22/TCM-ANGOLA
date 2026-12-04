@@ -1,4 +1,4 @@
-# Release
+﻿# Release
 
 Instruções para publicar o **web** (Vercel), o **mobile** (EAS) e o **backend**
 (Supabase). Antes de publicar, garantir:
@@ -9,52 +9,59 @@ bun run lint && bun run typecheck && bun run test && bun run e2e
 
 ## 1. Backend (Supabase)
 
-Projeto de referência: **`TCM`** — ref `wrnqglsrhbaufdoogeuq`.
+Projeto de referência: **`TCM`** — ref `wkzjdcnxxkcyxbfylrmx`.
 
 ### Migrations
 
-Num projeto novo, aplicar `supabase/sql/setup-complete.sql` (agrega 0001→0015)
-e depois as migrations `0016_profile_topup.sql` e
-`0017_tournament_edit_invite.sql`, que não estão no script agregado:
+Num projeto novo, aplicar `supabase/sql/setup-complete.sql` (agrega 0001→0015
+mais `0018_exact_stake_wagers.sql`) e depois as migrations
+`0016_profile_topup.sql` e `0017_tournament_edit_invite.sql`, que não estão no
+script agregado:
 
 ```bash
-supabase link --project-ref wrnqglsrhbaufdoogeuq
+supabase link --project-ref wkzjdcnxxkcyxbfylrmx
 supabase db query --remote --file supabase/sql/setup-complete.sql
 supabase db query --remote --file supabase/migrations/0016_profile_topup.sql
 supabase db query --remote --file supabase/migrations/0017_tournament_edit_invite.sql
+```
+
+Num projeto já existente, aplicar apenas a migration nova:
+
+```bash
+supabase db query --remote --file supabase/migrations/0018_exact_stake_wagers.sql
 ```
 
 Helper local (Windows/PowerShell, via Management API):
 
 ```powershell
 .\scripts\apply-supabase-migration.ps1 -File supabase\migrations\0015_manual_payments.sql
+.\scripts\apply-supabase-migration.ps1 -File supabase\migrations\0018_exact_stake_wagers.sql
 ```
 
 ### Login com Google
 
-No Google Cloud Console criar (na mesma conta Google usada no projeto):
-
-1. **OAuth client do tipo «Aplicação Web»**: em *Authorized redirect URIs* adicionar
-   `https://wrnqglsrhbaufdoogeuq.supabase.co/auth/v1/callback`; em *Authorized
-   JavaScript origins* adicionar `http://localhost:3000` e o domínio de produção.
-2. **OAuth client do tipo «Android»**: pacote `com.tiraococo.app`, com as
-   impressões digitais SHA-1 de desenvolvimento (debug) e de produção (EAS).
+No Google Cloud Console criar/validar o **OAuth client do tipo «Aplicação Web»**:
+em *Authorized redirect URIs* adicionar
+`https://wkzjdcnxxkcyxbfylrmx.supabase.co/auth/v1/callback`; em *Authorized
+JavaScript origins* adicionar `http://localhost:3000` e o domínio de produção.
 
 Registar no Supabase (Dashboard → Authentication → Providers → Google):
 
 - *Client ID* = **Web Client ID**
 - *Client Secret* = **Web Client Secret**
-- *Authorized Client IDs* = **Android Client ID** (separado por vírgula do Web
-  quando aplicável)
-- *Skip nonce check* = ligado (a biblioteca nativa gratuita não envia nonce)
 
 Redirects permitidos (Dashboard → Authentication → URL Configuration):
 `http://localhost:3000/auth/callback` e `mobile://auth/callback` (mais
-`https://<dominio>/auth/callback` em produção).
+`https://<dominio>/auth/callback` em produção). O callback mobile já está
+confirmado como aceite pelo Supabase.
 
-No mobile, preencher `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` em `apps/mobile/.env`
-com o **Web Client ID**; o login nativo usa `@react-native-google-signin/google-signin`
-e `signInWithIdToken`. Requer EAS development build (não funciona em Expo Go).
+Tanto o web como o mobile usam o mesmo fluxo OAuth do Supabase (PKCE). No mobile,
+`signInWithGoogle` obtém a URL do Supabase com `skipBrowserRedirect`, abre o
+browser com `expo-web-browser` e troca o `code` por sessão ao regressar a
+`mobile://auth/callback`. Não é necessário cliente OAuth Android, SHA-1 nem
+`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`. Preencher apenas `EXPO_PUBLIC_SUPABASE_URL` e
+`EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` em `apps/mobile/.env` (ou EAS Secrets).
+O esquema `mobile` exige EAS development build; Expo Go não recebe esse redirect.
 
 ### Edge Functions
 
@@ -62,25 +69,25 @@ e `signInWithIdToken`. Requer EAS development build (não funciona em Expo Go).
 # Sincronizar o motor antes de publicar submit-move
 bun run sync:engine
 
-supabase functions deploy submit-move        --project-ref wrnqglsrhbaufdoogeuq
-supabase functions deploy send-sms-hook      --project-ref wrnqglsrhbaufdoogeuq
-supabase functions deploy admin-manage       --project-ref wrnqglsrhbaufdoogeuq --use-api
+supabase functions deploy submit-move        --project-ref wkzjdcnxxkcyxbfylrmx
+supabase functions deploy send-sms-hook      --project-ref wkzjdcnxxkcyxbfylrmx
+supabase functions deploy admin-manage       --project-ref wkzjdcnxxkcyxbfylrmx --use-api
 ```
 
 Funções de pagamento (manual + PSP automático):
 
 ```bash
-supabase functions deploy create-deposit-intent --project-ref wrnqglsrhbaufdoogeuq
-supabase functions deploy psp-webhook           --project-ref wrnqglsrhbaufdoogeuq --no-verify-jwt
-supabase functions deploy submit-kyc            --project-ref wrnqglsrhbaufdoogeuq
-supabase functions deploy request-payout        --project-ref wrnqglsrhbaufdoogeuq
-supabase functions deploy payout-webhook        --project-ref wrnqglsrhbaufdoogeuq --no-verify-jwt
+supabase functions deploy create-deposit-intent --project-ref wkzjdcnxxkcyxbfylrmx
+supabase functions deploy psp-webhook           --project-ref wkzjdcnxxkcyxbfylrmx --no-verify-jwt
+supabase functions deploy submit-kyc            --project-ref wkzjdcnxxkcyxbfylrmx
+supabase functions deploy request-payout        --project-ref wkzjdcnxxkcyxbfylrmx
+supabase functions deploy payout-webhook        --project-ref wkzjdcnxxkcyxbfylrmx --no-verify-jwt
 ```
 
 ### Segredos das funções
 
 ```bash
-supabase secrets set --project-ref wrnqglsrhbaufdoogeuq \
+supabase secrets set --project-ref wkzjdcnxxkcyxbfylrmx \
   REAL_MONEY_ENABLED=true \
   PAYOUTS_ENABLED=true \
   ADMIN_EMAILS="email-do-admin@exemplo.com"
@@ -98,7 +105,7 @@ responde `checkout_failed appypay_not_configured`); detalhes em
 `supabase/functions/PAYMENTS.md`:
 
 ```bash
-supabase secrets set --project-ref wrnqglsrhbaufdoogeuq \
+supabase secrets set --project-ref wkzjdcnxxkcyxbfylrmx \
   APPYPAY_ENV=sandbox \
   APPYPAY_CLIENT_ID=<client-id> \
   APPYPAY_CLIENT_SECRET=<client-secret> \
@@ -114,7 +121,7 @@ automaticamente na primeira cobrança; `BITPAY_WEBHOOK_SECRET` é opcional
 (valida a assinatura, além da reconsulta à API).
 
 ```bash
-supabase secrets set --project-ref wrnqglsrhbaufdoogeuq \
+supabase secrets set --project-ref wkzjdcnxxkcyxbfylrmx \
   BITPAY_SK=sk_test_...
 # opcionais: BITPAY_WEBHOOK_SECRET=whsec_...  BITPAY_ENV=production
 ```
@@ -123,7 +130,7 @@ supabase secrets set --project-ref wrnqglsrhbaufdoogeuq \
 > depósitos via BitPay são simulados até haver chaves `sk_live_…`.
 
 No portal AppyPay, configurar o webhook de cada aplicação (GPO e REF) para
-`https://wrnqglsrhbaufdoogeuq.supabase.co/functions/v1/psp-webhook?provider=appypay`
+`https://wkzjdcnxxkcyxbfylrmx.supabase.co/functions/v1/psp-webhook?provider=appypay`
 (método POST). A AppyPay não assina os payloads — `psp-webhook` valida por
 reconsulta `GET /v2.0/charges/{id}`.
 
@@ -144,7 +151,7 @@ reconsulta `GET /v2.0/charges/{id}`.
 ## 3. Mobile (EAS)
 
 Projeto Expo `tira-o-coco-do-meio` (`com.tiraococo.app`, projectId
-`59f6d936-74a3-4099-bb5e-a3e5d6bfe853`). Perfis em `apps/mobile/eas.json`:
+`f5165061-9afa-4c45-a2c7-3a2bc7956a4d`). Perfis em `apps/mobile/eas.json`:
 `development`, `preview`, `production`.
 
 ```bash
@@ -173,6 +180,9 @@ service role) e os builds EAS (exigem `EXPO_TOKEN`).
 - [ ] Web carrega e o jogo offline funciona.
 - [ ] Partida online a 2 clientes com jogadas validadas no servidor.
 - [ ] Gate 18+ ao entrar numa sala com aposta.
+- [ ] Apostas online com stake configurável ≥ 100 KZ; só o stake exatamente igual emparelha.
+- [ ] Cancelar fila reembolsa; fim de partida credita o pote ao vencedor e nada é criado do zero.
+- [ ] `submit-move` grava `result_reason` e `_verify_match_history` aprova a liquidação.
 - [ ] Depósito manual (comprovativo) submetido e visível no painel admin.
 - [ ] Admin aprova → saldo creditado; levantamento pago → saldo debitado.
 - [ ] Depósito automático AppyPay (Express e referência) → webhook credita o saldo.

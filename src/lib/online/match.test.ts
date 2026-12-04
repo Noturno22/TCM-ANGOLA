@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canEnterOnlineRooms,
+  isValidStake,
+  joinMatchmaking,
   mapMatchRow,
   matchToGameState,
+  MIN_STAKE,
   normalizeBoard,
   parseErrorCode,
+  parseResultReason,
   potForStake,
   sideForUser,
+  STAKE_PRESETS,
   timeLeftSeconds,
   toCells,
   type OnlineMatch,
@@ -15,6 +21,8 @@ const row: Record<string, unknown> = {
   id: 'm1',
   room_id: 'luanda',
   stake: 100,
+  stakes_held: true,
+  result_reason: null,
   status: 'active',
   p1_id: 'u1',
   p2_id: 'u2',
@@ -70,10 +78,18 @@ describe('mapMatchRow', () => {
     expect(m.id).toBe('m1');
     expect(m.roomId).toBe('luanda');
     expect(m.stake).toBe(100);
+    expect(m.stakesHeld).toBe(true);
+    expect(m.resultReason).toBeNull();
     expect(m.turn).toBe('P1');
     expect(m.board).toEqual([1, 1, 1, 0, 0, 0, -1, -1, -1]);
     expect(m.winner).toBeNull();
     expect(m.winLine).toBeNull();
+  });
+
+  it('lê stakes_held e result_reason', () => {
+    const m = mapMatchRow({ ...row, stakes_held: true, result_reason: 'NO_MOVES' });
+    expect(m.stakesHeld).toBe(true);
+    expect(m.resultReason).toBe('NO_MOVES');
   });
 });
 
@@ -134,6 +150,8 @@ describe('parseErrorCode', () => {
   });
   it('reconhece os códigos das apostas', () => {
     expect(parseErrorCode('not_enough_coins')).toBe('not_enough_coins');
+    expect(parseErrorCode('invalid_stake')).toBe('invalid_stake');
+    expect(parseErrorCode('ERROR: stake_mismatch (SQLSTATE 22023)')).toBe('stake_mismatch');
     expect(parseErrorCode('unknown_room')).toBe('unknown_room');
   });
   it('devolve null para desconhecidos', () => {
@@ -150,5 +168,56 @@ describe('potForStake', () => {
   it('0 sem aposta', () => {
     expect(potForStake(0)).toBe(0);
     expect(potForStake(-5)).toBe(0);
+  });
+});
+
+describe('isValidStake', () => {
+  it('aceita inteiros a partir de 100 KZ', () => {
+    expect(MIN_STAKE).toBe(100);
+    expect(isValidStake(100)).toBe(true);
+    expect(isValidStake(250)).toBe(true);
+    expect(STAKE_PRESETS.every(isValidStake)).toBe(true);
+  });
+  it('rejeita stakes abaixo do mínimo, fracionários e inválidos', () => {
+    expect(isValidStake(99)).toBe(false);
+    expect(isValidStake(0)).toBe(false);
+    expect(isValidStake(100.5)).toBe(false);
+    expect(isValidStake(Number.NaN)).toBe(false);
+  });
+});
+
+describe('canEnterOnlineRooms', () => {
+  it('deixa entrar com saldo >= MIN_STAKE', () => {
+    expect(canEnterOnlineRooms(MIN_STAKE)).toBe(true);
+    expect(canEnterOnlineRooms(5000)).toBe(true);
+  });
+  it('bloqueia a secção online abaixo da aposta mínima', () => {
+    expect(canEnterOnlineRooms(MIN_STAKE - 1)).toBe(false);
+    expect(canEnterOnlineRooms(0)).toBe(false);
+    expect(canEnterOnlineRooms(-1)).toBe(false);
+  });
+});
+
+describe('parseResultReason', () => {
+  it('reconhece os motivos terminais', () => {
+    expect(parseResultReason('LINE')).toBe('LINE');
+    expect(parseResultReason('REPETITION')).toBe('REPETITION');
+    expect(parseResultReason('NO_MOVES')).toBe('NO_MOVES');
+    expect(parseResultReason('RESIGN')).toBe('RESIGN');
+    expect(parseResultReason('TIMEOUT')).toBe('TIMEOUT');
+    expect(parseResultReason('DISCONNECT')).toBe('DISCONNECT');
+  });
+  it('devolve null para valores desconhecidos', () => {
+    expect(parseResultReason('line')).toBeNull();
+    expect(parseResultReason(null)).toBeNull();
+  });
+});
+
+describe('stake no matchmaking', () => {
+  it('rejeita stake inválido antes de contactar o backend', async () => {
+    await expect(joinMatchmaking('luanda', 99)).resolves.toEqual({
+      status: 'error',
+      code: 'invalid_stake',
+    });
   });
 });

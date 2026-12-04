@@ -5,10 +5,11 @@
  */
 import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
-import { Pressable, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { Text, type StyleProp, type ViewStyle } from 'react-native';
+import { NeonFrame } from '@/components/game/NeonFrame';
 import { alpha } from '@/components/tira/alpha';
 import { playSound } from '@/lib/sound';
-import { colors, radii, spacing, typography } from '@/theme';
+import { colors, spacing, typography } from '@/theme';
 
 export type TiraButtonVariant = 'primary' | 'gold' | 'outline' | 'ghost' | 'p1' | 'p2';
 export type TiraButtonSize = 'sm' | 'md' | 'lg';
@@ -93,38 +94,35 @@ export function TiraButton({
   const v = VARIANTS[variant];
   const s = SIZES[size];
 
+  const handlePress = () => {
+    if (disabled) return;
+    if (haptic) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+      playSound('click');
+    }
+    onPress?.();
+  };
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      accessibilityLabel={accessibilityLabel}
+    <NeonFrame
+      cut={10}
+      fill={v.background ?? colors.transparent}
+      borderColor={v.border ?? colors.transparent}
+      strokeWidth={v.borderWidth}
       disabled={disabled}
       testID={testID}
-      onPress={() => {
-        if (disabled) return;
-        if (haptic) {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
-          playSound('click');
-        }
-        onPress?.();
+      onPress={handlePress}
+      accessibilityLabel={accessibilityLabel}
+      style={[{ height: s.height, alignSelf: fullWidth ? 'stretch' : 'auto' }, style]}
+      contentStyle={{
+        padding: 0,
+        paddingHorizontal: s.paddingHorizontal,
+        minHeight: s.height,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: spacing[2],
       }}
-      style={({ pressed }) => [
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: spacing[2],
-          height: s.height,
-          paddingHorizontal: s.paddingHorizontal,
-          borderRadius: radii.xl, // web GameButton: rounded-xl = 17.5px @ base 18
-          backgroundColor: v.background ?? colors.transparent,
-          borderWidth: v.borderWidth,
-          borderColor: v.border ?? colors.transparent,
-          opacity: disabled ? 0.4 : pressed ? 0.85 : 1,
-          alignSelf: fullWidth ? 'stretch' : 'auto',
-        },
-        style,
-      ]}
     >
       {typeof children === 'string' ? (
         <Text
@@ -140,6 +138,6 @@ export function TiraButton({
       ) : (
         children
       )}
-    </Pressable>
+    </NeonFrame>
   );
 }

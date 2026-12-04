@@ -75,11 +75,12 @@ export function RankingsScreen() {
         ))}
       </div>
 
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] lg:items-start">
       {/* Pódio Top 3 */}
-      <div className="grid grid-cols-3 gap-2 items-end">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 items-end">
         {podiumOrder.map((entry, idx) => {
           if (!entry) return <div key={idx} />;
-          // Determinar a posição real (1º, 2º, 3º)
+          // Determinar a posi��ǜo real (1��, 2��, 3��)
           const realPos = ranking.findIndex((r) => r === entry) + 1;
           const isFirst = realPos === 1;
           const isSecond = realPos === 2;
@@ -91,12 +92,12 @@ export function RankingsScreen() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: idx * 0.1, type: 'spring', stiffness: 200, damping: 20 }}
               className={cn(
-                'rounded-2xl border p-3 flex flex-col items-center text-center',
+                'rounded-2xl border p-2 sm:p-3 flex flex-col items-center text-center min-w-0 overflow-hidden',
                 isFirst
-                  ? 'border-gold/60 bg-gradient-to-b from-gold/15 to-transparent order-2 h-44'
+                  ? 'border-gold/60 bg-gradient-to-b from-gold/15 to-transparent order-2 h-40 sm:h-44'
                   : isSecond
-                    ? 'border-muted-foreground/40 bg-surface/60 order-1 h-36'
-                    : 'border-orange/40 bg-surface/60 order-3 h-32',
+                    ? 'border-muted-foreground/40 bg-surface/60 order-1 h-32 sm:h-36'
+                    : 'border-orange/40 bg-surface/60 order-3 h-28 sm:h-32',
                 entry.isMe && 'ring-2 ring-p1',
               )}
             >
@@ -125,13 +126,13 @@ export function RankingsScreen() {
               {/* Nome */}
               <p
                 className={cn(
-                  'font-semibold text-xs mt-1.5 truncate w-full',
+                  'font-semibold text-[11px] sm:text-xs mt-1.5 truncate w-full',
                   entry.isMe && 'text-p1',
                 )}
               >
                 {entry.name}
               </p>
-              <p className="text-[10px] text-gold font-medium">{entry.elo} Elo</p>
+              <p className="text-[10px] text-gold font-medium truncate w-full">{entry.elo} Elo</p>
             </motion.div>
           );
         })}
@@ -183,6 +184,8 @@ export function RankingsScreen() {
             );
           })}
         </div>
+      </div>
+
       </div>
 
       {/* Cartão de estatísticas próprias */}

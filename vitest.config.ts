@@ -16,7 +16,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/lib/**/*.test.ts', 'packages/**/*.test.ts'],
+    include: ['src/lib/**/*.test.ts', 'packages/**/*.test.ts', 'apps/mobile/src/lib/**/*.test.ts'],
     testTimeout: 30000,
     isolate: false,
     maxWorkers: 1,

@@ -3,7 +3,7 @@
  * adaptado a React Native. Mantém as mesmas variantes, dimensões, cores e
  * ícones (lucide) para paridade visual entre web e mobile.
  */
-import { Bot, Coins, Crown, User } from 'lucide-react-native';
+import { Bot, Coins, Crown, Eye, EyeOff, User } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import {
   Pressable,
@@ -13,9 +13,11 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { NeonFrame } from '@/components/game/NeonFrame';
 import { alpha } from '@/components/tira/alpha';
 import { playSound } from '@/lib/sound';
 import { xpProgress } from '@/store/profile';
+import { useSettings } from '@/store/settings';
 import { colors, radii, spacing, typography } from '@/theme';
 
 export type GameVariant = 'primary' | 'p1' | 'p2' | 'gold' | 'orange' | 'outline' | 'ghost';
@@ -58,6 +60,8 @@ const VARIANT: Record<
   },
 };
 
+const NEON_DIM = 'rgba(45, 255, 120, 0.35)';
+
 export interface GameButtonProps {
   children: ReactNode;
   onPress?: () => void;
@@ -78,33 +82,31 @@ export function GameButton({
   accessibilityLabel,
 }: GameButtonProps) {
   const v = VARIANT[variant];
+  const handlePress = () => {
+    if (disabled) return;
+    playSound('click');
+    onPress?.();
+  };
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
+    <NeonFrame
+      cut={10}
+      fill={v.background}
+      borderColor={v.border ?? colors.transparent}
+      strokeWidth={v.borderWidth}
       disabled={disabled}
-      onPress={() => {
-        if (disabled) return;
-        playSound('click');
-        onPress?.();
+      onPress={handlePress}
+      accessibilityLabel={accessibilityLabel}
+      style={[{ height: spacing[12] }, style]}
+      contentStyle={{
+        padding: 0,
+        paddingHorizontal: spacing[6],
+        minHeight: spacing[12],
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: spacing[2],
       }}
-      style={({ pressed }) => [
-        {
-          height: spacing[12],
-          paddingHorizontal: spacing[6],
-          borderRadius: radii.xl,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: spacing[2],
-          backgroundColor: v.background,
-          borderWidth: v.borderWidth,
-          borderColor: v.border ?? colors.transparent,
-          opacity: disabled ? 0.4 : pressed ? 0.85 : 1,
-        },
-        style,
-      ]}
     >
       {typeof children === 'string' ? (
         <Text
@@ -124,7 +126,7 @@ export function GameButton({
       ) : (
         children
       )}
-    </Pressable>
+    </NeonFrame>
   );
 }
 
@@ -132,75 +134,148 @@ export interface GameCardProps {
   children: ReactNode;
   glow?: 'p1' | 'p2' | 'gold' | null;
   style?: StyleProp<ViewStyle>;
+  /** 'neon' = card chanfrada NeonFrame (default); 'rounded' = look antigo arredondado (rankings). */
+  frame?: 'rounded' | 'neon';
 }
 
-export function GameCard({ children, glow, style }: GameCardProps) {
+export function GameCard({ children, glow, style, frame = 'neon' }: GameCardProps) {
+  if (frame === 'rounded') {
+    return (
+      <View
+        style={[
+          {
+            position: 'relative',
+            backgroundColor: colors.card,
+            borderRadius: radii.cardLg,
+            borderWidth: 1,
+            borderColor: glow ? alpha(colors[glow], 0.35) : colors.border,
+            overflow: 'hidden',
+          },
+          style,
+        ]}
+      >
+        {children}
+      </View>
+    );
+  }
+
   return (
-    <View
-      style={[
-        {
-          position: 'relative',
-          backgroundColor: colors.card,
-          borderRadius: radii.cardLg,
-          borderWidth: 1,
-          borderColor: glow ? alpha(colors[glow], 0.35) : colors.border,
-          overflow: 'hidden',
-        },
-        style,
-      ]}
+    <NeonFrame
+      cut={12}
+      fill={colors.card}
+      borderColor={glow ? colors[glow] : NEON_DIM}
+      strokeWidth={glow ? 2 : 1}
+      glow={Boolean(glow)}
+      style={style}
+      contentStyle={{ padding: 0 }}
     >
       {children}
-    </View>
+    </NeonFrame>
   );
 }
 
-export function BalancePill({ coins, onClick }: { coins: number; onClick?: () => void }) {
+export function BalancePill({
+  coins,
+  compact = false,
+  onClick,
+}: {
+  coins: number;
+  compact?: boolean;
+  onClick?: () => void;
+}) {
+  const balanceHidden = useSettings((s) => s.balanceHidden);
+  const setSetting = useSettings((s) => s.set);
+  const label = balanceHidden
+    ? 'Saldo oculto. Abrir carteira.'
+    : `Saldo: ${coins} Kwanza. Abrir carteira.`;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Saldo: ${coins} Kwanza. Abrir carteira.`}
-      onPress={onClick}
-      style={({ pressed }) => ({
+    <View
+      style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: spacing[2],
+        gap: compact ? spacing[1] : spacing[2],
         borderRadius: radii.pill,
-        backgroundColor: pressed ? colors.surface : colors.surfaceAlt,
+        backgroundColor: colors.surfaceAlt,
         borderWidth: 1,
         borderColor: colors.border,
-        paddingLeft: spacing[3],
+        paddingLeft: compact ? spacing[2] : spacing[3],
         paddingRight: 6,
         paddingVertical: spacing[2],
         minHeight: spacing[12],
-      })}
+        flexShrink: 1,
+        minWidth: 0,
+        maxWidth: '100%',
+      }}
     >
-      <Coins width={16} height={16} color={colors.gold} />
-      <Text
-        style={{
-          fontSize: typography.fontSize.sm, // web: text-sm
-          fontWeight: typography.fontWeight.semibold,
-          color: colors.text,
-          fontVariant: ['tabular-nums'],
-          fontFamily: typography.fontFamily.body,
-        }}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onClick}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: compact ? spacing[1] : spacing[2],
+          flex: 1,
+          minWidth: 0,
+          backgroundColor: pressed ? colors.surface : 'transparent',
+          borderRadius: radii.pill,
+          paddingVertical: 2,
+        })}
       >
-        {coins.toLocaleString('pt-PT')}
-      </Text>
-      <Text
-        style={{
-          fontSize: 12,
-          fontWeight: typography.fontWeight.medium,
-          color: colors.textMuted,
-          fontFamily: typography.fontFamily.body,
-        }}
+        <Coins width={16} height={16} color={colors.gold} />
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+          style={{
+            flexShrink: 1,
+            fontSize: typography.fontSize.sm,
+            fontWeight: typography.fontWeight.semibold,
+            color: colors.text,
+            fontVariant: ['tabular-nums'],
+            fontFamily: typography.fontFamily.body,
+          }}
+        >
+          {balanceHidden ? '••••' : coins.toLocaleString('pt-PT')}
+        </Text>
+        {compact ? null : (
+          <Text
+            style={{
+              fontSize: 12,
+              fontWeight: typography.fontWeight.medium,
+              color: colors.textMuted,
+              fontFamily: typography.fontFamily.body,
+            }}
+          >
+            KZ
+          </Text>
+        )}
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={balanceHidden ? 'Mostrar saldo' : 'Ocultar saldo'}
+        hitSlop={8}
+        onPress={() => setSetting('balanceHidden', !balanceHidden)}
+        style={({ pressed }) => ({
+          width: compact ? 20 : 24,
+          height: compact ? 20 : 24,
+          borderRadius: radii.pill,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: pressed ? alpha(colors.gold, 0.25) : 'transparent',
+        })}
       >
-        KZ
-      </Text>
+        {balanceHidden ? (
+          <EyeOff width={14} height={14} color={colors.textMuted} />
+        ) : (
+          <Eye width={14} height={14} color={colors.textMuted} />
+        )}
+      </Pressable>
       <View
         style={{
           marginLeft: 2,
-          width: 24,
-          height: 24,
+          width: compact ? 20 : 24,
+          height: compact ? 20 : 24,
           borderRadius: radii.pill,
           backgroundColor: colors.gold,
           alignItems: 'center',
@@ -209,17 +284,17 @@ export function BalancePill({ coins, onClick }: { coins: number; onClick?: () =>
       >
         <Text
           style={{
-            fontSize: typography.fontSize.base, // web: text-base
+            fontSize: compact ? typography.fontSize.sm : typography.fontSize.base,
             fontWeight: typography.fontWeight.bold,
             color: colors.primaryForeground,
-            lineHeight: typography.fontSize.base,
+            lineHeight: compact ? typography.fontSize.sm : typography.fontSize.base,
             fontFamily: typography.fontFamily.body,
           }}
         >
           +
         </Text>
       </View>
-    </Pressable>
+    </View>
   );
 }
 

@@ -164,7 +164,7 @@ export function WatchScreen() {
           <div className="space-y-4 text-left mb-6">
             <div>
               <h3 className="font-display text-lg mb-2 text-center"><PlayerDot player="P1" className="inline-block align-middle mr-1.5" />Jogador 1</h3>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {(['easy', 'medium', 'hard', 'perfect'] as Difficulty[]).map((d) => (
                   <button
                     key={d}
@@ -182,7 +182,7 @@ export function WatchScreen() {
             </div>
             <div>
               <h3 className="font-display text-lg mb-2 text-center"><PlayerDot player="P2" className="inline-block align-middle mr-1.5" />Jogador 2</h3>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {(['easy', 'medium', 'hard', 'perfect'] as Difficulty[]).map((d) => (
                   <button
                     key={d}
@@ -326,7 +326,7 @@ export function WatchScreen() {
         </div>
 
         {/* Chat de comentário */}
-        <GameCard className="p-3 flex flex-col h-[400px]">
+          <GameCard className="p-3 flex flex-col h-[320px] sm:h-[400px]">
           <div className="flex items-center gap-2 mb-2 pb-2 border-b border-border/40">
             <MessageCircle className="w-4 h-4 text-gold" />
             <h3 className="font-display text-sm tracking-wide">Comentário ao vivo</h3>

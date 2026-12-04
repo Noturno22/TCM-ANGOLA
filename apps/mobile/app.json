@@ -56,6 +56,12 @@
         "projectId": "f5165061-9afa-4c45-a2c7-3a2bc7956a4d"
       }
     },
-    "owner": "samaina"
+    "owner": "samaina",
+    "updates": {
+      "url": "https://u.expo.dev/f5165061-9afa-4c45-a2c7-3a2bc7956a4d"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    }
   }
 }

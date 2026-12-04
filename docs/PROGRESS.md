@@ -89,7 +89,15 @@
   `Idempotency-Key` e `merchant_reference` = `idempotency_key`, webhook
   assinado **e** reconsulta, registo automático do endpoint). UI escolhe o PSP
   quando há mais de um ativo e só recua em erros `*_not_configured`
-  (AppyPay → BitPay).
+   (AppyPay → BitPay).
+- **Feito**: economia de apostas online por **stake exato** (`0018_exact_stake_wagers.sql`,
+  `I23`): mínimo 100 KZ (`min_match_stake`), pareamento só entre stakes iguais,
+  escrow/reembolso, `result_reason` derivado do motor (inclui `_adjacent`
+  corrigido às 8 linhas), auditoria em `match_settlements` e
+  `_verify_match_history` antes de liquidar; clientes web/mobile, Edge Function
+  `submit-move`, testes (175/175) e doc `docs/ECONOMIA_APOSTAS.md`.
+  **Pendente**: aplicar a migração no projeto Supabase (sem CLI/Docker na
+  máquina; SQL validado com o parser real `libpg_query` — 18/18 migrações).
 - **Dívidas conhecidas**: PSP WiPay e Stripe (stubs); AppyPay bloqueado por
   NIF empresarial (portal recusa adesão sem empresa) — credenciais pendentes.
 

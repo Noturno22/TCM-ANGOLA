@@ -27,7 +27,7 @@ import {
   type MatchSnapshot,
   type StartGameOptions,
 } from '@/game/matchLogic';
-import { useProfile, type MatchRecord } from './profile';
+import { useProfile, type MatchRecord, type MatchRecordResult } from './profile';
 
 export type { GameMode, StartGameOptions };
 
@@ -35,6 +35,7 @@ export interface GameStore extends MatchSnapshot {
   isAiThinking: boolean;
   /** Momento (ms) em que a partida começou — para a duração no histórico */
   startTime: number;
+  lastResult: MatchRecordResult | null;
 
   startGame: (opts: StartGameOptions) => void;
   selectSquare: (sq: Square) => void;
@@ -62,6 +63,7 @@ export const useGameStore = create<GameStore>()(
       winningLine: null,
       isAiThinking: false,
       startTime: 0,
+      lastResult: null,
       moveCount: 0,
       stateHistory: [],
       currentThreats: [],
@@ -69,7 +71,7 @@ export const useGameStore = create<GameStore>()(
 
       startGame: (opts) => {
         const match = createMatch(opts);
-        set({ ...match, isAiThinking: false, startTime: Date.now() });
+        set({ ...match, isAiThinking: false, startTime: Date.now(), lastResult: null });
         playSound('start');
       },
 
@@ -167,7 +169,7 @@ function recordCurrentMatch(
       : mode === 'cvc'
         ? 'IA vs IA'
         : 'Jogador 2';
-  profile.recordMatch({
+  const result = profile.recordMatch({
     mode,
     difficulty,
     result: finalState.winner ?? 'DRAW',
@@ -178,4 +180,5 @@ function recordCurrentMatch(
     durationSec: Math.round((Date.now() - startTime) / 1000),
     reason: reason ?? (finalState.status === 'DRAW' ? 'REPETITION' : 'LINE'),
   });
+  useGameStore.setState({ lastResult: result });
 }

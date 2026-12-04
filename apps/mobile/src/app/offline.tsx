@@ -23,7 +23,8 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import type { Difficulty } from '@tira/ai';
 import type { PlayerId } from '@tira/engine';
-import { GameButton, GameCard } from '@/components/game/ui';
+import { AppearancePicker } from '@/components/appearance/AppearancePicker';
+import { GameButton, GameCard, SectionTitle } from '@/components/game/ui';
 import { alpha, TiraHeading, TiraScreen, TiraText } from '@/components/tira';
 import { useGame } from '@/game/useGame';
 import { useT } from '@/lib/i18n/hook';
@@ -340,6 +341,13 @@ export default function OfflineScreen() {
             Tempo por jogada
           </TiraHeading>
           <TimeSelector value={timeMode} onChange={setTimeMode} />
+        </GameCard>
+      ) : null}
+
+      {mode ? (
+        <GameCard style={{ padding: spacing[4] }}>
+          <SectionTitle title="Tabuleiro e peças" />
+          <AppearancePicker />
         </GameCard>
       ) : null}
 

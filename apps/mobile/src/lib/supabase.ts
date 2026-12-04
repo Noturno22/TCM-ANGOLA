@@ -10,19 +10,21 @@
 import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AppState } from 'react-native';
+import * as Linking from 'expo-linking';
+import { AppState, Platform } from 'react-native';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL as string | undefined;
 const SUPABASE_KEY = (process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY) as string | undefined;
 
-/** Client ID Web do Google, usado como audiência do ID token nativo. */
-export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID as
-  | string
-  | undefined;
+/** Deep link de retorno do OAuth no nativo (`mobile://auth/callback` no dev build). */
+export const AUTH_REDIRECT_URL = Linking.createURL('auth/callback');
 
-/** True quando o login com Google está configurado. */
-export const isGoogleSignInConfigured = Boolean(GOOGLE_WEB_CLIENT_ID);
+/** URL de retorno do OAuth para a plataforma atual. */
+export function getOAuthRedirectUrl(): string {
+  // Na web o redirect tem de ser uma URL do próprio site (ex.: http://localhost:8081/auth).
+  return Platform.OS === 'web' ? Linking.createURL('auth') : AUTH_REDIRECT_URL;
+}
 
 /** True quando a app tem um projeto Supabase configurado. */
 export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
@@ -39,7 +41,8 @@ export function getSupabase(): SupabaseClient | null {
         storage: AsyncStorage,
         autoRefreshToken: true,
         persistSession: true,
-        detectSessionInUrl: false,
+        detectSessionInUrl: Platform.OS === 'web',
+        flowType: 'pkce',
       },
     });
   }

@@ -1,13 +1,14 @@
 /**
  * Store de autenticação (Supabase Auth) — mobile.
  *
- * Login por email/password e por conta Google (ID token nativo). Degrada de
- * forma graciosa quando o backend ou o Google não estão configurados.
+ * Login por email/password e por conta Google (OAuth via browser). Degrada de
+ * forma graciosa quando o backend não está configurado.
  */
 import { create } from 'zustand';
+import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
 import type { User } from '@supabase/supabase-js';
-import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
-import { getSupabase, GOOGLE_WEB_CLIENT_ID, isGoogleSignInConfigured } from '@/lib/supabase';
+import { getOAuthRedirectUrl, getSupabase } from '@/lib/supabase';
 
 /** Traduz os erros mais comuns do Supabase Auth para português. */
 export function translateAuthError(message: string): string {
@@ -47,13 +48,6 @@ interface AuthState {
 }
 
 let authListenerBound = false;
-let googleConfigured = false;
-
-function configureGoogle(): void {
-  if (googleConfigured || !GOOGLE_WEB_CLIENT_ID) return;
-  GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
-  googleConfigured = true;
-}
 
 export const useAuth = create<AuthState>((set) => ({
   user: null,
@@ -99,32 +93,85 @@ export const useAuth = create<AuthState>((set) => ({
       set({ error: translateAuthError('supabase não configurado') });
       return false;
     }
-    if (!isGoogleSignInConfigured) {
-      set({ error: 'Login Google não configurado nesta app.' });
-      return false;
-    }
     set({ pending: true, error: null, info: null });
     try {
-      configureGoogle();
-      await GoogleSignin.hasPlayServices();
-      const response = await GoogleSignin.signIn();
-      if (!isSuccessResponse(response)) {
-        set({ pending: false });
-        return false;
+      // Web: o Supabase navega para o Google e regressa a `/auth`; a sessão é
+      // apanhada automaticamente por `detectSessionInUrl`.
+      if (Platform.OS === 'web') {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: getOAuthRedirectUrl(),
+            queryParams: { prompt: 'select_account' },
+          },
+        });
+        if (error) {
+          set({ pending: false, error: translateAuthError(error.message) });
+          return false;
+        }
+        return true;
       }
-      const idToken = response.data.idToken;
-      if (!idToken) {
-        set({ pending: false, error: 'Não foi possível obter o token do Google.' });
-        return false;
-      }
-      const tokens = await GoogleSignin.getTokens().catch(() => null);
-      const { error } = await supabase.auth.signInWithIdToken({
+
+      // Nativo: abrimos o browser num session e trocamos o `code` no regresso.
+      const redirectTo = getOAuthRedirectUrl();
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        token: idToken,
-        access_token: tokens?.accessToken,
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+          queryParams: { prompt: 'select_account' },
+        },
       });
-      set({ pending: false, error: error ? translateAuthError(error.message) : null });
-      return !error;
+      if (error || !data.url) {
+        set({
+          pending: false,
+          error: error
+            ? translateAuthError(error.message)
+            : 'Não foi possível iniciar o login com o Google.',
+        });
+        return false;
+      }
+
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      if (result.type !== 'success' || !result.url) {
+        // Pode ter havido um deep link que já criou a sessão.
+        const { data: sessionData } = await supabase.auth.getSession();
+        set({ pending: false });
+        return Boolean(sessionData.session);
+      }
+
+      const cb = new URL(result.url);
+      const errParam = cb.searchParams.get('error_description') ?? cb.searchParams.get('error');
+      if (errParam) {
+        set({ pending: false, error: translateAuthError(errParam) });
+        return false;
+      }
+
+      const code = cb.searchParams.get('code');
+      if (code) {
+        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+        set({
+          pending: false,
+          error: exchangeError ? translateAuthError(exchangeError.message) : null,
+        });
+        return !exchangeError;
+      }
+
+      // Fallback (se o projeto ainda estiver em implicit): tokens no hash.
+      const hash = new URLSearchParams(cb.hash.replace(/^#/, ''));
+      const accessToken = hash.get('access_token');
+      const refreshToken = hash.get('refresh_token');
+      if (accessToken && refreshToken) {
+        const { error: setError } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        set({ pending: false, error: setError ? translateAuthError(setError.message) : null });
+        return !setError;
+      }
+
+      set({ pending: false, error: 'Não foi possível concluir o login com o Google.' });
+      return false;
     } catch (err) {
       set({
         pending: false,

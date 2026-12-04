@@ -115,7 +115,7 @@ export function OfflineSelectScreen() {
         >
           <GameCard className="p-4">
             <h3 className="font-display text-lg mb-3">Dificuldade da IA</h3>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {DIFFICULTIES.map((d) => {
                 const unlocked = isUnlocked(d.id);
                 const wins = winsByDifficulty[d.id];
@@ -194,7 +194,7 @@ export function OfflineSelectScreen() {
         >
           <GameCard className="p-4">
             <h3 className="font-display text-lg mb-3">Dificuldade (IA vs IA)</h3>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {DIFFICULTIES.map((d) => (
                 <button
                   key={d.id}
@@ -225,7 +225,7 @@ export function OfflineSelectScreen() {
         >
           <GameCard className="p-4">
             <h3 className="font-display text-lg mb-3">Dificuldade da IA</h3>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {DIFFICULTIES.map((d) => (
                 <button
                   key={d.id}
@@ -306,14 +306,14 @@ export function OfflineSelectScreen() {
       {mode && mode !== 'cvc' && (
         <GameCard className="p-4">
           <h3 className="font-display text-lg mb-3">Tempo por jogada</h3>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 xs:grid-cols-3 sm:grid-cols-3 gap-2">
             {TIME_OPTIONS.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setTimeMode(t.id)}
                 className={cn(
-                  'p-3 rounded-xl border text-center transition-all',
+                  'p-3 rounded-xl border text-center transition-all min-w-0',
                   timeMode === t.id
                     ? 'border-gold bg-gold/10'
                     : 'border-border/40 bg-surface/40 hover:border-border',
@@ -326,7 +326,7 @@ export function OfflineSelectScreen() {
                 )}>
                   {t.label}
                 </div>
-                <div className="text-[9px] text-muted-foreground leading-tight mt-0.5">{t.desc}</div>
+                <div className="text-[10px] text-muted-foreground leading-tight mt-0.5">{t.desc}</div>
               </button>
             ))}
           </div>

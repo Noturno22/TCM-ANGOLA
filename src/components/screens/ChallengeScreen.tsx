@@ -409,7 +409,7 @@ export function ChallengeScreen() {
       {/* Estatísticas de puzzles */}
       <GameCard className="p-4">
         <SectionTitle title="O teu desempenho" />
-        <div className="grid grid-cols-3 gap-3 text-center">
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-3 text-center">
           <div>
             <div className="font-display text-2xl text-gold">{totalSolved}</div>
             <div className="text-[10px] text-muted-foreground uppercase">Resolvidos</div>

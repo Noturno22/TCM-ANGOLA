@@ -3,6 +3,8 @@
  *
  * Port de `src/store/age.ts` (web). A verdade está no servidor (`my_age_gate`);
  * este store apenas a espelha para a UI decidir quando abrir o diálogo.
+ * `ageKnown` distingue "resposta válida do servidor" de "ainda não sabemos"
+ * (RPC falhou/sem sessão): desconhecido NÃO bloqueia — o servidor valida.
  * Sem backend/sessão, `enabled` é `false` e a UI não bloqueia nada.
  */
 import { create } from 'zustand';
@@ -14,6 +16,8 @@ interface AgeStore {
   enabled: boolean;
   /** Já consultámos o servidor (ou não há sessão). */
   loaded: boolean;
+  /** Resposta válida do servidor (só então `isAdult` é conclusivo). */
+  ageKnown: boolean;
   loading: boolean;
   hasBirthdate: boolean;
   birthdate: string | null;
@@ -30,6 +34,7 @@ interface AgeStore {
 export const useAge = create<AgeStore>((set, get) => ({
   enabled: isSupabaseConfigured,
   loaded: false,
+  ageKnown: false,
   loading: false,
   hasBirthdate: false,
   birthdate: null,
@@ -37,25 +42,33 @@ export const useAge = create<AgeStore>((set, get) => ({
 
   load: async () => {
     if (!isSupabaseConfigured) {
-      set({ loaded: true });
+      set({ loaded: true, ageKnown: false });
       return;
     }
     const uid = useAuth.getState().user?.id ?? null;
     if (!uid) {
-      set({ loaded: true, hasBirthdate: false, birthdate: null, isAdult: false });
+      set({
+        loaded: true,
+        ageKnown: false,
+        hasBirthdate: false,
+        birthdate: null,
+        isAdult: false,
+      });
       return;
     }
     if (get().loading) return;
     set({ loading: true });
     const gate = await fetchMyAgeGate();
     if (!gate) {
-      // Servidor indisponível: não bloquear (o servidor volta a validar).
-      set({ loading: false, loaded: true });
+      // Servidor indisponível: não marcar como "não adulto" — o servidor
+      // volta a validar em join_matchmaking; a UI não reabre o sheet à toa.
+      set({ loading: false, loaded: true, ageKnown: false });
       return;
     }
     set({
       loading: false,
       loaded: true,
+      ageKnown: true,
       hasBirthdate: gate.hasBirthdate,
       birthdate: gate.birthdate,
       isAdult: gate.isAdult,
@@ -67,6 +80,7 @@ export const useAge = create<AgeStore>((set, get) => ({
     if (!gate) return false;
     set({
       loaded: true,
+      ageKnown: true,
       hasBirthdate: gate.hasBirthdate,
       birthdate: gate.birthdate,
       isAdult: gate.isAdult,
@@ -75,5 +89,12 @@ export const useAge = create<AgeStore>((set, get) => ({
   },
 
   reset: () =>
-    set({ loaded: false, loading: false, hasBirthdate: false, birthdate: null, isAdult: false }),
+    set({
+      loaded: false,
+      ageKnown: false,
+      loading: false,
+      hasBirthdate: false,
+      birthdate: null,
+      isAdult: false,
+    }),
 }));

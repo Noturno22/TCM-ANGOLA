@@ -19,7 +19,7 @@ export async function signIn(page: Page, email: string, password: string): Promi
   await page.getByRole('button', { name: 'Entrar com email' }).click();
 
   // Sessão ativa → volta a casa.
-  await expect(page.getByRole('button', { name: /JOGAR OFFLINE/ })).toBeVisible({
+  await expect(page.getByRole('button', { name: /JOGAR OFFLINE/i })).toBeVisible({
     timeout: 30_000,
   });
 }

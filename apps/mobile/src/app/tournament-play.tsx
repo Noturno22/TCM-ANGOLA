@@ -5,26 +5,23 @@
  * resultado no fim e avança o vencedor na chave. O tabuleiro só visualiza o
  * `GameState` do motor; a IA é agendada por `@/game/useGame`.
  */
-import {
-  isGameOver,
-  type GameState,
-  type Line,
-  type Move,
-  type Square,
-} from '@tira/engine';
+import { isGameOver, type Move, type Square } from '@tira/engine';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { ChevronRight, Flag, Frown, RefreshCw, Target, Trophy } from 'lucide-react-native';
+import { ChevronRight, Flag, RefreshCw, Target } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Board } from '@/components/board/Board';
 import { CocoDoMeioPopup } from '@/components/game/CocoDoMeioPopup';
+import { GameOverOverlay } from '@/components/game/GameOverOverlay';
 import { GameButton, GameCard } from '@/components/game/ui';
 import { TiraHeading, TiraScreen, TiraText, alpha } from '@/components/tira';
 import { useGame } from '@/game/useGame';
 import { isTrappedInMiddle } from '@/lib/cocoDoMeio';
+import { useT } from '@/lib/i18n/hook';
 import { getEntrant } from '@/lib/tournament';
 import { useGameStore } from '@/store/game';
+import { useSettings } from '@/store/settings';
 import { useTournament } from '@/store/tournament';
 import { boardGeometry, colors, radii, spacing, typography } from '@/theme';
 
@@ -63,6 +60,8 @@ function BtnRow({
 }
 
 export default function TournamentPlayScreen() {
+  const { t } = useT();
+  const reduceMotion = useSettings((s) => s.reduceMotion);
   const currentMatchId = useTournament((s) => s.currentMatchId);
   const bracket = useTournament((s) => s.bracket);
   const advance = useTournament((s) => s.advance);
@@ -88,6 +87,18 @@ export default function TournamentPlayScreen() {
   const boardSize = Math.min(
     boardGeometry.gridSizePresets.lg,
     width - spacing[4] * 2 - boardGeometry.framePadding * 2,
+  );
+  const resultBoardSize = Math.min(
+    boardGeometry.gridSizePresets.sm,
+    Math.max(
+      180,
+      width -
+        spacing[4] * 2 -
+        spacing[5] * 2 -
+        spacing[3] * 2 -
+        boardGeometry.framePadding * 2 -
+        4,
+    ),
   );
 
   // Inicia a partida ao montar / mudar de partida. Usa getState() para o
@@ -125,7 +136,6 @@ export default function TournamentPlayScreen() {
         () => undefined,
       );
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameEnded, gameStarted, resultComputed, match, humanSide, advance, game.state.winner]);
 
   const handleSquareClick = useCallback((sq: Square) => {
@@ -187,12 +197,40 @@ export default function TournamentPlayScreen() {
         <>
           <CocoDoMeioPopup active={!gameEnded && isTrappedInMiddle(game.state)} />
           {result ? (
-            <ResultOverlay
-              result={result}
-              state={game.state}
-              lastMove={game.lastMove}
-              winningLine={game.winningLine}
-              onBack={() => router.replace('/tournament')}
+            <GameOverOverlay
+              variant={result === 'success' ? 'win' : 'loss'}
+              title={result === 'success' ? 'GANHASTE!' : 'PERDESTE'}
+              subtitle={result === 'success' ? 'Avanças na chave do torneio' : 'O teu adversário avança'}
+              stats={[{ label: t('game.end.stat.moves'), value: String(game.moveCount) }]}
+              boardLabel={
+                game.winningLine && game.winningLine.length === 3
+                  ? 'Como foi a vitória'
+                  : 'Posição final'
+              }
+              board={
+                <Board
+                  state={game.state}
+                  selectedSquare={null}
+                  legalMoves={[]}
+                  lastMove={game.lastMove}
+                  threats={[]}
+                  size={resultBoardSize}
+                />
+              }
+              note={
+                game.lastMove
+                  ? `Última jogada: casa ${game.lastMove.from} → casa ${game.lastMove.to}`
+                  : 'Nenhuma linha foi completada.'
+              }
+              actions={[
+                {
+                  label: 'Voltar ao Torneio',
+                  onPress: () => router.replace('/tournament'),
+                  tone: 'primary' as const,
+                },
+              ]}
+              reduceMotion={reduceMotion}
+              confetti={result === 'success'}
             />
           ) : null}
         </>
@@ -340,149 +378,3 @@ export default function TournamentPlayScreen() {
   );
 }
 
-function ResultOverlay({
-  result,
-  state,
-  lastMove,
-  winningLine,
-  onBack,
-}: {
-  result: Exclude<ResultType, null>;
-  state: GameState;
-  lastMove: Move | null;
-  winningLine: Line | null;
-  onBack: () => void;
-}) {
-  const success = result === 'success';
-  const { width } = useWindowDimensions();
-  const resultBoardSize = Math.min(
-    boardGeometry.gridSizePresets.sm,
-    Math.max(
-      180,
-      width -
-        spacing[4] * 2 -
-        spacing[5] * 2 -
-        spacing[3] * 2 -
-        boardGeometry.framePadding * 2 -
-        4,
-    ),
-  );
-
-  return (
-    <View
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        zIndex: 50,
-        backgroundColor: alpha(colors.bg, 0.95),
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: spacing[4],
-      }}
-    >
-      <View style={{ width: '100%', maxWidth: 420 }}>
-        <GameCard
-          glow={success ? 'gold' : null}
-          style={{
-            padding: spacing[5],
-            borderColor: success ? alpha(colors.p1, 0.4) : alpha(colors.p2, 0.4),
-          }}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: spacing[3],
-              marginBottom: spacing[3],
-            }}
-          >
-            <View
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: radii.cardLg,
-                backgroundColor: success ? alpha(colors.gold, 0.15) : alpha(colors.p2, 0.15),
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {success ? (
-                <Trophy width={28} height={28} color={colors.gold} />
-              ) : (
-                <Frown width={28} height={28} color={colors.p2} />
-              )}
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <TiraHeading
-                level="display"
-                color={success ? 'p1' : 'p2'}
-                style={[
-                  { letterSpacing: 0.844, lineHeight: 33.75 },
-                  success ? { textShadowColor: colors.gold, textShadowRadius: 12 } : null,
-                ]}
-              >
-                {success ? 'GANHASTE!' : 'PERDESTE'}
-              </TiraHeading>
-              <TiraText size="xs" variant="muted" style={{ marginTop: spacing[1] }}>
-                {success ? 'Avanças na chave do torneio' : 'O teu adversário avança'}
-              </TiraText>
-            </View>
-          </View>
-
-          {/* Tabuleiro REAL da posição final */}
-          <View
-            style={{
-              borderRadius: radii.xl,
-              borderWidth: 1,
-              borderColor: alpha(colors.border, 0.6),
-              backgroundColor: alpha(colors.surfaceAlt, 0.6),
-              padding: spacing[3],
-            }}
-          >
-            <TiraText
-              size="xs"
-              variant="muted"
-              style={{
-                fontSize: 10,
-                textTransform: 'uppercase',
-                letterSpacing: 1,
-                marginBottom: spacing[2],
-                fontFamily: typography.fontFamily.body,
-              }}
-            >
-              {winningLine && winningLine.length === 3 ? 'Como foi a vitória' : 'Posição final'}
-            </TiraText>
-            <View style={{ alignItems: 'center' }}>
-              <Board
-                state={state}
-                selectedSquare={null}
-                legalMoves={[]}
-                lastMove={lastMove}
-                threats={[]}
-                size={resultBoardSize}
-              />
-            </View>
-          </View>
-
-          <TiraText
-            size="xs"
-            variant="muted"
-            align="center"
-            style={{ marginTop: spacing[3], marginBottom: spacing[4] }}
-          >
-            {lastMove
-              ? `Última jogada: casa ${lastMove.from} → casa ${lastMove.to}`
-              : 'Nenhuma linha foi completada.'}
-          </TiraText>
-
-          <GameButton variant="p1" style={{ width: '100%' }} onPress={onBack}>
-            Voltar ao Torneio
-          </GameButton>
-        </GameCard>
-      </View>
-    </View>
-  );
-}

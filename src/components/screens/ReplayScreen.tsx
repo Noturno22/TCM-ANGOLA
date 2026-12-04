@@ -278,7 +278,7 @@ function ReplayView({ match }: { match: MatchRecord; isShared?: boolean }) {
       </div>
 
       {/* Controlos */}
-      <div className="grid grid-cols-5 gap-2 max-w-md mx-auto">
+          <div className="grid grid-cols-5 gap-1.5 sm:gap-2 max-w-md mx-auto">
         <CtrlButton onClick={handleReset} disabled={ply === 0} aria-label="Reiniciar">
           <RotateCcw className="w-4 h-4" />
         </CtrlButton>

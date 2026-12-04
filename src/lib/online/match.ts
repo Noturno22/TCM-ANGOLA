@@ -24,10 +24,44 @@ export type MatchSide = 'P1' | 'P2';
 export type MatchStatus = 'active' | 'finished' | 'aborted';
 export type MatchWinner = MatchSide | 'draw' | null;
 
+export const MIN_STAKE = 100;
+export const STAKE_PRESETS = [100, 250, 500, 1000] as const;
+export const RESULT_REASONS = [
+  'LINE',
+  'REPETITION',
+  'NO_MOVES',
+  'RESIGN',
+  'TIMEOUT',
+  'DISCONNECT',
+] as const;
+export type ResultReason = (typeof RESULT_REASONS)[number];
+
+export function isValidStake(stake: number): boolean {
+  return Number.isInteger(stake) && stake >= MIN_STAKE;
+}
+
+/**
+ * Gate de entrada à secção online (globo, sala da região, lobby).
+ * Saldo abaixo da aposta mínima bloqueia tudo no cliente; o servidor
+ * recusa na mesma com `not_enough_coins`.
+ */
+export function canEnterOnlineRooms(coins: number): boolean {
+  return coins >= MIN_STAKE;
+}
+
+export function parseResultReason(value: unknown): ResultReason | null {
+  for (const reason of RESULT_REASONS) {
+    if (value === reason) return reason;
+  }
+  return null;
+}
+
 export interface OnlineMatch {
   id: string;
   roomId: string;
   stake: number;
+  stakesHeld: boolean;
+  resultReason: ResultReason | null;
   status: MatchStatus;
   p1Id: string;
   p2Id: string;
@@ -56,6 +90,8 @@ export type MoveErrorCode =
   | 'unknown_match'
   | 'unknown_room'
   | 'not_enough_coins'
+  | 'invalid_stake'
+  | 'stake_mismatch'
   | 'age_restricted';
 
 const KNOWN_ERROR_CODES: MoveErrorCode[] = [
@@ -71,6 +107,8 @@ const KNOWN_ERROR_CODES: MoveErrorCode[] = [
   'unknown_match',
   'unknown_room',
   'not_enough_coins',
+  'invalid_stake',
+  'stake_mismatch',
   'age_restricted',
 ];
 
@@ -82,6 +120,44 @@ export function parseErrorCode(message: string | null | undefined): MoveErrorCod
     if (m.includes(code)) return code;
   }
   return null;
+}
+
+/** Mensagem em português para um código de erro (matchmaking/movimento). */
+export function matchErrorMessage(code: MoveErrorCode | 'unknown' | null | undefined): string {
+  switch (code) {
+    case 'not_authenticated':
+      return 'Precisas de sessão para jogar online.';
+    case 'not_enough_coins':
+      return 'Moedas insuficientes para esta aposta.';
+    case 'invalid_stake':
+      return `A aposta mínima é ${MIN_STAKE} KZ.`;
+    case 'stake_mismatch':
+      return 'A aposta já não coincide. Tenta novamente.';
+    case 'age_restricted':
+      return 'Confirma que tens 18 anos ou mais para apostar.';
+    case 'unknown_room':
+      return 'Esta sala não está disponível.';
+    case 'unknown_match':
+      return 'Esta partida já não está disponível.';
+    case 'match_not_active':
+      return 'Esta partida já terminou.';
+    case 'not_a_participant':
+      return 'Não participas nesta partida.';
+    case 'not_your_turn':
+      return 'Não é a tua vez.';
+    case 'turn_expired':
+      return 'O teu tempo esgotou.';
+    case 'invalid_square':
+      return 'Casa inválida.';
+    case 'destination_occupied':
+      return 'Casa ocupada.';
+    case 'path_blocked':
+      return 'Caminho bloqueado.';
+    case 'not_your_piece':
+      return 'Essa peça não é tua.';
+    default:
+      return 'Não foi possível concluir. Tenta novamente.';
+  }
 }
 
 /** Valor numérico de cada lado no tabuleiro (1 / -1). */
@@ -167,6 +243,8 @@ export function mapMatchRow(row: Record<string, unknown>): OnlineMatch {
     id: row.id as string,
     roomId: row.room_id as string,
     stake: (row.stake as number) ?? 0,
+    stakesHeld: row.stakes_held === true,
+    resultReason: parseResultReason(row.result_reason),
     status: row.status as MatchStatus,
     p1Id: row.p1_id as string,
     p2Id: row.p2_id as string,
@@ -189,7 +267,7 @@ function client(): SupabaseClient | null {
 }
 
 const MATCH_COLUMNS =
-  'id, room_id, stake, status, p1_id, p2_id, turn, board, move_count, winner, win_line, time_per_turn, turn_started_at, settled, created_at, updated_at';
+  'id, room_id, stake, stakes_held, status, p1_id, p2_id, turn, board, move_count, winner, win_line, result_reason, time_per_turn, turn_started_at, settled, created_at, updated_at';
 
 export type MatchmakingResult =
   | { status: 'queued' }
@@ -198,10 +276,11 @@ export type MatchmakingResult =
   | null;
 
 /** Entra na fila da sala (ou emparelha imediatamente). */
-export async function joinMatchmaking(roomId: string): Promise<MatchmakingResult> {
+export async function joinMatchmaking(roomId: string, stake = MIN_STAKE): Promise<MatchmakingResult> {
+  if (!isValidStake(stake)) return { status: 'error', code: 'invalid_stake' };
   const sb = client();
   if (!sb) return null;
-  const { data, error } = await sb.rpc('join_matchmaking', { p_room_id: roomId });
+  const { data, error } = await sb.rpc('join_matchmaking', { p_room_id: roomId, p_stake: stake });
   if (error) return { status: 'error', code: parseErrorCode(error.message) ?? 'unknown' };
   if (!data) return { status: 'error', code: 'unknown' };
   const res = data as { status: string; match_id?: string; side?: MatchSide };

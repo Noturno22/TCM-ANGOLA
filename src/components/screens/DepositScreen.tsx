@@ -999,7 +999,7 @@ export function DepositScreen() {
                 <div className="flex items-center gap-2 shrink-0">
                   <span
                     className={cn(
-                      'px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap',
+                      'px-2 py-0.5 rounded-md text-[11px] font-semibold border sm:whitespace-nowrap',
                       STATUS_CLASS[m.status],
                     )}
                   >

@@ -279,7 +279,7 @@ function NumberedBoard() {
 /** Diagrama das 8 linhas vencedoras (8 mini-tabuleiros 3x3 com a linha destacada). */
 function WinningLinesGrid() {
   return (
-    <div className="grid grid-cols-4 gap-2 mt-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
       {WINNING_LINES.map((line, idx) => (
         <div
           key={idx}

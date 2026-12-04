@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { GameButton, GameCard } from '@/components/game/ui';
 import { SegmentedControl, TiraHeading, TiraScreen, TiraText, alpha } from '@/components/tira';
+import { useT } from '@/lib/i18n/hook';
 import { useAuth } from '@/store/auth';
 import { colors, radii, spacing } from '@/theme';
 
@@ -30,13 +31,14 @@ export default function AdminScreen() {
   const email = useAuth((s) => s.user?.email?.toLowerCase() ?? null);
   const isAdmin = email !== null && ADMIN_EMAILS.includes(email);
   const [tab, setTab] = useState<AdminTab>('receipts');
+  const { t } = useT();
 
   return (
     <TiraScreen>
       <View>
-        <TiraHeading level="display" style={{ letterSpacing: 0.844, lineHeight: 40.5 }}>ADMIN</TiraHeading>
+        <TiraHeading level="display" style={{ letterSpacing: 0.844, lineHeight: 40.5 }}>{t('admin.title')}</TiraHeading>
         <TiraText size="sm" variant="muted" style={{ marginTop: spacing[1] }}>
-          Aprovação de depósitos e levantamentos.
+          {t('admin.subtitle')}
         </TiraText>
       </View>
 
@@ -55,24 +57,24 @@ export default function AdminScreen() {
             <Lock size={24} color={colors.p2} />
           </View>
           <TiraText size="sm" variant="muted" align="center">
-            Sem acesso. Esta área é restrita a administradores.
+            {t('admin.no_access')}
           </TiraText>
           <GameButton variant="outline" style={{ alignSelf: 'center' }} onPress={() => router.push('/')}>
-            Voltar
+            {t('nav.back')}
           </GameButton>
         </GameCard>
       ) : (
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[2] }}>
             <ShieldCheck size={16} color={colors.gold} />
-            <TiraText size="xs" variant="muted">{`Sessão de administrador · ${email}`}</TiraText>
+            <TiraText size="xs" variant="muted">{t('admin.session', { email })}</TiraText>
           </View>
 
           <View style={{ gap: spacing[4] }}>
             <SegmentedControl<AdminTab>
               options={[
-                { value: 'receipts', label: 'Depósitos' },
-                { value: 'withdrawals', label: 'Levantamentos' },
+                { value: 'receipts', label: t('admin.deposits') },
+                { value: 'withdrawals', label: t('admin.withdrawals') },
               ]}
               value={tab}
               onChange={setTab}
@@ -81,8 +83,8 @@ export default function AdminScreen() {
             <GameCard style={{ padding: spacing[6], alignItems: 'center', gap: spacing[2] }}>
               <TiraText size="sm" variant="muted" align="center">
                 {tab === 'receipts'
-                  ? 'Painel de depósitos indisponível no mobile.'
-                  : 'Painel de levantamentos indisponível no mobile.'}
+                  ? t('admin.unavailable_deposits')
+                  : t('admin.unavailable_withdrawals')}
               </TiraText>
             </GameCard>
           </View>

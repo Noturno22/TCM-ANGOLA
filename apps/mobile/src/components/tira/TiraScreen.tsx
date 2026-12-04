@@ -26,6 +26,15 @@ import { TiraText } from './TiraText';
 /** Rotas full-screen do web (sem AppHeader/TabBar). */
 const FULLSCREEN_ROUTES = new Set(['/auth', '/game']);
 
+const HOME_BACKGROUND = require('@/assets/images/Background.png');
+const ARENA_ROUTES = new Set([
+  '/match',
+  '/tournament-play',
+  '/campaign-play',
+  '/replay',
+  '/watch',
+]);
+
 /**
  * Padrão angolano subtil do web (globals.css `.angolan-pattern`): losangos
  * em cruz gold, `background-size: 30px` e `opacity: 0.018`. Desenhado em
@@ -88,6 +97,8 @@ export interface TiraScreenProps {
   backgroundImage?: ImageSourcePropType;
   /** Usar o chrome global (AppHeader/TabBar) do web. Default true. */
   chrome?: boolean;
+  /** Ocultar o AppHeader global (a TabBar mantém-se). Default true. */
+  showAppHeader?: boolean;
 }
 
 function goBack(): void {
@@ -110,6 +121,7 @@ export function TiraScreen({
   style,
   backgroundImage,
   chrome = true,
+  showAppHeader = true,
 }: TiraScreenProps) {
   const { t } = useT();
   const insets = useSafeAreaInsets();
@@ -117,6 +129,8 @@ export function TiraScreen({
 
   const useChrome = chrome && !FULLSCREEN_ROUTES.has(pathname);
   const hasHeader = Boolean(title || subtitle || showBack || headerLeft || headerRight);
+  const screenBackground =
+    backgroundImage ?? (ARENA_ROUTES.has(pathname) ? undefined : HOME_BACKGROUND);
 
   const contentStyle: StyleProp<ViewStyle> = [
     {
@@ -130,13 +144,13 @@ export function TiraScreen({
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-      {backgroundImage ? (
+      {screenBackground ? (
         <View
           pointerEvents="none"
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
         >
           <Image
-            source={backgroundImage}
+            source={screenBackground}
             resizeMode="cover"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
@@ -146,7 +160,7 @@ export function TiraScreen({
       ) : null}
       {/* Padrão de fundo (web: <div class="fixed angolan-pattern"> na página) */}
       <AngolanPattern />
-      {useChrome ? <AppHeader /> : null}
+      {useChrome && showAppHeader ? <AppHeader /> : null}
 
       {!useChrome && hasHeader ? (
         <View

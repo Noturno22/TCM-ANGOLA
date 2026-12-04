@@ -21,10 +21,52 @@ export type MatchSide = 'P1' | 'P2';
 export type MatchStatus = 'active' | 'finished' | 'aborted';
 export type MatchWinner = MatchSide | 'draw' | null;
 
+export const MIN_STAKE = 100;
+export const STAKE_PRESETS = [100, 250, 500, 1000] as const;
+export const RESULT_REASONS = [
+  'LINE',
+  'REPETITION',
+  'NO_MOVES',
+  'RESIGN',
+  'TIMEOUT',
+  'DISCONNECT',
+] as const;
+export type ResultReason = (typeof RESULT_REASONS)[number];
+
+export function isValidStake(stake: number): boolean {
+  return Number.isInteger(stake) && stake >= MIN_STAKE;
+}
+
+/**
+ * Gate de entrada à secção online (globo, sala da região, lobby).
+ * Saldo abaixo da aposta mínima bloqueia tudo no cliente; o servidor
+ * recusa na mesma com `not_enough_coins`.
+ */
+export function canEnterOnlineRooms(coins: number): boolean {
+  return coins >= MIN_STAKE;
+}
+
+export function parseResultReason(value: unknown): ResultReason | null {
+  for (const reason of RESULT_REASONS) {
+    if (value === reason) return reason;
+  }
+  return null;
+}
+
+export interface MatchMessage {
+  id: number;
+  matchId: string;
+  userId: string;
+  body: string;
+  createdAt: string;
+}
+
 export interface OnlineMatch {
   id: string;
   roomId: string;
   stake: number;
+  stakesHeld: boolean;
+  resultReason: ResultReason | null;
   status: MatchStatus;
   p1Id: string;
   p2Id: string;
@@ -53,6 +95,8 @@ export type MoveErrorCode =
   | 'unknown_match'
   | 'unknown_room'
   | 'not_enough_coins'
+  | 'invalid_stake'
+  | 'stake_mismatch'
   | 'age_restricted';
 
 const KNOWN_ERROR_CODES: MoveErrorCode[] = [
@@ -68,6 +112,8 @@ const KNOWN_ERROR_CODES: MoveErrorCode[] = [
   'unknown_match',
   'unknown_room',
   'not_enough_coins',
+  'invalid_stake',
+  'stake_mismatch',
   'age_restricted',
 ];
 
@@ -79,6 +125,44 @@ export function parseErrorCode(message: string | null | undefined): MoveErrorCod
     if (m.includes(code)) return code;
   }
   return null;
+}
+
+/** Mensagem em português para um código de erro (matchmaking/movimento). */
+export function matchErrorMessage(code: MoveErrorCode | 'unknown' | null | undefined): string {
+  switch (code) {
+    case 'not_authenticated':
+      return 'Precisas de sessão para jogar online.';
+    case 'not_enough_coins':
+      return 'Moedas insuficientes para esta aposta.';
+    case 'invalid_stake':
+      return `A aposta mínima é ${MIN_STAKE} KZ.`;
+    case 'stake_mismatch':
+      return 'A aposta já não coincide. Tenta novamente.';
+    case 'age_restricted':
+      return 'Confirma que tens 18 anos ou mais para apostar.';
+    case 'unknown_room':
+      return 'Esta sala não está disponível.';
+    case 'unknown_match':
+      return 'Esta partida já não está disponível.';
+    case 'match_not_active':
+      return 'Esta partida já terminou.';
+    case 'not_a_participant':
+      return 'Não participas nesta partida.';
+    case 'not_your_turn':
+      return 'Não é a tua vez.';
+    case 'turn_expired':
+      return 'O teu tempo esgotou.';
+    case 'invalid_square':
+      return 'Casa inválida.';
+    case 'destination_occupied':
+      return 'Casa ocupada.';
+    case 'path_blocked':
+      return 'Caminho bloqueado.';
+    case 'not_your_piece':
+      return 'Essa peça não é tua.';
+    default:
+      return 'Não foi possível concluir. Tenta novamente.';
+  }
 }
 
 /** Valor numérico de cada lado no tabuleiro (1 / -1). */
@@ -164,6 +248,8 @@ export function mapMatchRow(row: Record<string, unknown>): OnlineMatch {
     id: row.id as string,
     roomId: row.room_id as string,
     stake: (row.stake as number) ?? 0,
+    stakesHeld: row.stakes_held === true,
+    resultReason: parseResultReason(row.result_reason),
     status: row.status as MatchStatus,
     p1Id: row.p1_id as string,
     p2Id: row.p2_id as string,
@@ -180,13 +266,26 @@ export function mapMatchRow(row: Record<string, unknown>): OnlineMatch {
   };
 }
 
+/** Converte uma linha de `match_messages` numa `MatchMessage`. Função pura. */
+export function mapMatchMessageRow(row: Record<string, unknown>): MatchMessage {
+  return {
+    id: row.id as number,
+    matchId: row.match_id as string,
+    userId: row.user_id as string,
+    body: row.body as string,
+    createdAt: row.created_at as string,
+  };
+}
+
 function client(): SupabaseClient | null {
   if (!isSupabaseConfigured) return null;
   return getSupabase();
 }
 
 const MATCH_COLUMNS =
-  'id, room_id, stake, status, p1_id, p2_id, turn, board, move_count, winner, win_line, time_per_turn, turn_started_at, settled, created_at, updated_at';
+  'id, room_id, stake, stakes_held, status, p1_id, p2_id, turn, board, move_count, winner, win_line, result_reason, time_per_turn, turn_started_at, settled, created_at, updated_at';
+
+const MATCH_MESSAGE_COLUMNS = 'id, match_id, user_id, body, created_at';
 
 export type MatchmakingResult =
   | { status: 'queued' }
@@ -195,10 +294,11 @@ export type MatchmakingResult =
   | null;
 
 /** Entra na fila da sala (ou emparelha imediatamente). */
-export async function joinMatchmaking(roomId: string): Promise<MatchmakingResult> {
+export async function joinMatchmaking(roomId: string, stake = MIN_STAKE): Promise<MatchmakingResult> {
+  if (!isValidStake(stake)) return { status: 'error', code: 'invalid_stake' };
   const sb = client();
   if (!sb) return null;
-  const { data, error } = await sb.rpc('join_matchmaking', { p_room_id: roomId });
+  const { data, error } = await sb.rpc('join_matchmaking', { p_room_id: roomId, p_stake: stake });
   if (error) return { status: 'error', code: parseErrorCode(error.message) ?? 'unknown' };
   if (!data) return { status: 'error', code: 'unknown' };
   const res = data as { status: string; match_id?: string; side?: MatchSide };
@@ -258,6 +358,94 @@ export async function fetchMyProfileStats(): Promise<{
     xp: (data.xp as number) ?? 0,
     coins: (data.coins as number) ?? 0,
   };
+}
+
+export type SettlementStatus = 'LOCK' | 'REFUND' | 'PAYOUT';
+
+export interface Settlement {
+  id: number;
+  matchId: string | null;
+  status: SettlementStatus;
+  amount: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  reason: string;
+  verification: string;
+  createdAt: string;
+}
+
+const SETTLEMENT_COLUMNS =
+  'id, match_id, status, amount, balance_before, balance_after, reason, verification, created_at';
+
+/** Converte uma linha de `match_settlements` num `Settlement`. Função pura. */
+export function mapSettlementRow(row: Record<string, unknown>): Settlement {
+  const status = row.status === 'REFUND' || row.status === 'PAYOUT' ? row.status : 'LOCK';
+  return {
+    id: Number(row.id),
+    matchId: (row.match_id as string | null) ?? null,
+    status,
+    amount: (row.amount as number) ?? 0,
+    balanceBefore: (row.balance_before as number) ?? 0,
+    balanceAfter: (row.balance_after as number) ?? 0,
+    reason: (row.reason as string) ?? '',
+    verification: (row.verification as string) ?? 'PENDING',
+    createdAt: row.created_at as string,
+  };
+}
+
+/** Movimentos reais da carteira (`match_settlements`, RLS: só os meus). */
+export async function fetchMySettlements(limit = 50): Promise<Settlement[] | null> {
+  const sb = client();
+  if (!sb) return null;
+  const { data, error } = await sb
+    .from('match_settlements')
+    .select(SETTLEMENT_COLUMNS)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(limit);
+  if (error || !data) return null;
+  return data.map((r) => mapSettlementRow(r as Record<string, unknown>));
+}
+
+/** Data civil no fuso do bónus diário (Africa/Luanda, UTC+1 sem DST). */
+export function bonusDayKey(nowMs: number = Date.now()): string | null {
+  const shifted = new Date(nowMs + 60 * 60 * 1000);
+  if (Number.isNaN(shifted.getTime())) return null;
+  return shifted.toISOString().slice(0, 10);
+}
+
+/** Já foi reclamado o bónus de hoje (pela leitura do histórico)? */
+export function hasClaimedDailyBonus(settlements: Settlement[] | null): boolean {
+  if (!settlements) return false;
+  const today = bonusDayKey();
+  if (!today) return false;
+  return settlements.some((s) => {
+    if (s.reason !== 'daily_bonus') return false;
+    const day = bonusDayKey(Date.parse(s.createdAt));
+    return day !== null && day === today;
+  });
+}
+
+export type DailyBonusResult =
+  | { status: 'claimed'; amount: number; balance: number }
+  | { status: 'already_claimed'; amount: 0; balance: number }
+  | { status: 'error'; code: MoveErrorCode | 'unknown' };
+
+/** Bónus diário (1x/dia, fuso Africa/Luanda) via RPC autoritativa. */
+export async function claimDailyBonus(): Promise<DailyBonusResult | null> {
+  const sb = client();
+  if (!sb) return null;
+  const { data, error } = await sb.rpc('claim_daily_bonus');
+  if (error) return { status: 'error', code: parseErrorCode(error.message) ?? 'unknown' };
+  if (!data) return { status: 'error', code: 'unknown' };
+  const res = data as { status: string; amount?: number; balance?: number };
+  if (res.status === 'claimed') {
+    return { status: 'claimed', amount: res.amount ?? 500, balance: res.balance ?? 0 };
+  }
+  if (res.status === 'already_claimed') {
+    return { status: 'already_claimed', amount: 0, balance: res.balance ?? 0 };
+  }
+  return { status: 'error', code: 'unknown' };
 }
 
 /** Partida ativa mais recente do utilizador. `null` se não houver. */
@@ -364,6 +552,59 @@ export function subscribeToMyMatches(onNew: (match: OnlineMatch) => void): Realt
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'matches' },
       (payload) => onNew(mapMatchRow(payload.new as Record<string, unknown>)),
+    )
+    .subscribe();
+}
+
+/** Últimas mensagens de uma partida, da mais antiga para a mais nova. */
+export async function fetchMatchMessages(
+  matchId: string,
+  limit = 50,
+): Promise<MatchMessage[] | null> {
+  const sb = client();
+  if (!sb) return null;
+  const { data, error } = await sb
+    .from('match_messages')
+    .select(MATCH_MESSAGE_COLUMNS)
+    .eq('match_id', matchId)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(limit);
+  if (error || !data) return null;
+  return [...data].reverse().map((r) => mapMatchMessageRow(r as Record<string, unknown>));
+}
+
+/** Envia uma mensagem na partida (RPC autoritativa). `null` em caso de erro. */
+export async function sendMatchMessage(
+  matchId: string,
+  body: string,
+): Promise<MatchMessage | null> {
+  const text = body.trim();
+  if (text.length === 0 || text.length > 280) return null;
+  const sb = client();
+  if (!sb) return null;
+  const { data, error } = await sb.rpc('send_match_message', {
+    p_match_id: matchId,
+    p_body: text,
+  });
+  if (error || !data) return null;
+  const row = Array.isArray(data) ? data[0] : data;
+  return mapMatchMessageRow(row as Record<string, unknown>);
+}
+
+/** Subscreve as novas mensagens de uma partida (INSERT). */
+export function subscribeToMatchMessages(
+  matchId: string,
+  onInsert: (msg: MatchMessage) => void,
+): RealtimeChannel | null {
+  const sb = client();
+  if (!sb) return null;
+  return sb
+    .channel(`match-chat:${matchId}`)
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'match_messages', filter: `match_id=eq.${matchId}` },
+      (payload) => onInsert(mapMatchMessageRow(payload.new as Record<string, unknown>)),
     )
     .subscribe();
 }

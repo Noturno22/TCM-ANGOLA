@@ -43,6 +43,8 @@ import { Board } from '@/components/board/Board';
 import { GameButton, GameCard } from '@/components/game/ui';
 import { TiraScreen, alpha } from '@/components/tira';
 import { commentOnMove, commentOnStart, type Commentary } from '@/content';
+import { useT } from '@/lib/i18n/hook';
+import type { I18nKey } from '@/lib/i18n';
 import { playSound } from '@/lib/sound';
 import { boardGeometry, colors, radii, spacing, typography } from '@/theme';
 
@@ -60,10 +62,10 @@ const DISPLAY = typography.fontFamily.display;
 
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard', 'perfect'];
 
-const SPEEDS: { id: Speed; label: string; Icon: LucideIcon }[] = [
-  { id: 'slow', label: 'Lenta', Icon: Snail },
-  { id: 'normal', label: 'Normal', Icon: Footprints },
-  { id: 'fast', label: 'Rápida', Icon: Zap },
+const SPEEDS: { id: Speed; labelKey: I18nKey; Icon: LucideIcon }[] = [
+  { id: 'slow', labelKey: 'watch.speed.slow', Icon: Snail },
+  { id: 'normal', labelKey: 'watch.speed.normal', Icon: Footprints },
+  { id: 'fast', labelKey: 'watch.speed.fast', Icon: Zap },
 ];
 
 const H2: TextStyle = {
@@ -122,6 +124,7 @@ function feedback(kind: 'move' | 'win' | 'threat' | 'start' | 'click'): void {
 }
 
 export default function WatchScreen() {
+  const { t } = useT();
   const [phase, setPhase] = useState<Phase>('intro');
   const [difficulty1, setDifficulty1] = useState<Difficulty>('medium');
   const [difficulty2, setDifficulty2] = useState<Difficulty>('hard');
@@ -262,11 +265,8 @@ export default function WatchScreen() {
             >
               <Eye size={32} color={colors.gold} />
             </View>
-            <Text style={H2}>ASSISTIR</Text>
-            <Text style={INTRO_DESC}>
-              Observa duas IAs a competir com comentário ao vivo. Aprende estratégias vendo os
-              mestres a jogar.
-            </Text>
+            <Text style={H2}>{t('nav.watch').toUpperCase()}</Text>
+            <Text style={INTRO_DESC}>{t('watch.desc')}</Text>
 
             <View style={{ width: '100%', gap: spacing[4], marginBottom: spacing[6] }}>
               <View>
@@ -280,7 +280,7 @@ export default function WatchScreen() {
                   }}
                 >
                   <PlayerDot player="P1" />
-                  <Text style={GROUP_TITLE}>Jogador 1</Text>
+                  <Text style={GROUP_TITLE}>{t('game.player1')}</Text>
                 </View>
                 <TwoColumn>
                   {DIFFICULTIES.map((d) => (
@@ -306,7 +306,7 @@ export default function WatchScreen() {
                   }}
                 >
                   <PlayerDot player="P2" />
-                  <Text style={GROUP_TITLE}>Jogador 2</Text>
+                  <Text style={GROUP_TITLE}>{t('game.player2')}</Text>
                 </View>
                 <TwoColumn>
                   {DIFFICULTIES.map((d) => (
@@ -323,13 +323,13 @@ export default function WatchScreen() {
 
               <View>
                 <Text style={[GROUP_TITLE, { textAlign: 'center', marginBottom: spacing[2] }]}>
-                  Velocidade
+                  {t('watch.speed')}
                 </Text>
                 <View style={{ flexDirection: 'row', gap: spacing[2] }}>
                   {SPEEDS.map((s) => (
                     <SpeedOption
                       key={s.id}
-                      label={s.label}
+                      label={t(s.labelKey)}
                       Icon={s.Icon}
                       active={speed === s.id}
                       onPress={() => setSpeed(s.id)}
@@ -347,7 +347,7 @@ export default function WatchScreen() {
                   { fontSize: 15.75, color: colors.primaryForeground, fontWeight: '600' },
                 ]}
               >
-                COMEÇAR A ASSISTIR
+                {t('watch.start')}
               </Text>
             </GameButton>
           </GameCard>
@@ -372,16 +372,16 @@ export default function WatchScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[2] }}>
               <PlayerDot player="P1" size={12} />
               <Text style={{ fontSize: 13.5, fontWeight: '600', color: colors.text, fontFamily: BODY }}>
-                {diffLabel(difficulty1)}
+                {t(diffKey(difficulty1))}
               </Text>
               <Text style={{ fontSize: 10, color: colors.textMuted, fontFamily: BODY }}>vs</Text>
               <PlayerDot player="P2" size={12} />
               <Text style={{ fontSize: 13.5, fontWeight: '600', color: colors.text, fontFamily: BODY }}>
-                {diffLabel(difficulty2)}
+                {t(diffKey(difficulty2))}
               </Text>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[2] }}>
-              <Text style={CAPTION}>{`Jogada ${state.moveCount}`}</Text>
+              <Text style={CAPTION}>{t('watch.move_n', { n: state.moveCount })}</Text>
               <View
                 style={{
                   width: 8,
@@ -455,8 +455,10 @@ export default function WatchScreen() {
                         }}
                       >
                         {state.winner
-                          ? `${state.winner === 'P1' ? 'Jogador 1' : 'Jogador 2'} vence!`
-                          : 'Empate!'}
+                          ? t('watch.player_won', {
+                              n: state.winner === 'P1' ? 1 : 2,
+                            })
+                          : t('game.draw')}
                       </Text>
                     </View>
                     <Text
@@ -467,7 +469,7 @@ export default function WatchScreen() {
                         marginTop: 2,
                       }}
                     >
-                      {`${state.moveCount} jogadas`}
+                      {t('watch.moves_count', { n: state.moveCount })}
                     </Text>
                   </View>
                 </View>
@@ -495,7 +497,7 @@ export default function WatchScreen() {
                     <Play size={16} color={colors.white} />
                   )}
                   <ControlLabel color={playing ? colors.text : colors.white}>
-                    {playing ? 'Pausa' : 'Continuar'}
+                    {playing ? t('watch.pause') : t('watch.continue')}
                   </ControlLabel>
                 </GameButton>
               ) : null}
@@ -506,7 +508,7 @@ export default function WatchScreen() {
                   onPress={stepForward}
                 >
                   <SkipForward size={16} color={colors.text} />
-                  <ControlLabel>Passo</ControlLabel>
+                  <ControlLabel>{t('watch.step')}</ControlLabel>
                 </GameButton>
               ) : null}
               <GameButton
@@ -515,7 +517,7 @@ export default function WatchScreen() {
                 onPress={reset}
               >
                 <RefreshCw size={16} color={colors.text} />
-                <ControlLabel>Reiniciar</ControlLabel>
+                <ControlLabel>{t('game.restart')}</ControlLabel>
               </GameButton>
             </View>
           </View>
@@ -541,7 +543,7 @@ export default function WatchScreen() {
                   color: colors.text,
                 }}
               >
-                Comentário ao vivo
+                {t('watch.live')}
               </Text>
             </View>
             <ScrollView
@@ -561,10 +563,10 @@ export default function WatchScreen() {
           <View style={{ gap: spacing[2] }}>
             <GameButton variant="p1" style={{ width: '100%' }} onPress={reset}>
               <RefreshCw size={16} color={colors.white} />
-              <ControlLabel color={colors.white}>Ver outra partida</ControlLabel>
+              <ControlLabel color={colors.white}>{t('watch.again')}</ControlLabel>
             </GameButton>
             <GameButton variant="outline" style={{ width: '100%' }} onPress={goIntro}>
-              <ControlLabel>Mudar configuração</ControlLabel>
+              <ControlLabel>{t('watch.change_config')}</ControlLabel>
               <ChevronRight size={16} color={colors.text} />
             </GameButton>
           </View>
@@ -602,6 +604,7 @@ function DifficultyOption({
   player: 'P1' | 'P2';
   onPress: () => void;
 }) {
+  const { t } = useT();
   const color = player === 'P1' ? colors.p1 : colors.p2;
   return (
     <Pressable
@@ -627,7 +630,7 @@ function DifficultyOption({
           color: active ? color : colors.textMuted,
         }}
       >
-        {diffLabel(difficulty)}
+        {t(diffKey(difficulty))}
       </Text>
     </Pressable>
   );
@@ -739,6 +742,6 @@ function ControlLabel({
   return <Text style={[BTN_LABEL, { color }]}>{children}</Text>;
 }
 
-function diffLabel(d: Difficulty): string {
-  return d === 'easy' ? 'Fácil' : d === 'medium' ? 'Médio' : d === 'hard' ? 'Difícil' : 'Perfeito';
+function diffKey(d: Difficulty): I18nKey {
+  return d === 'easy' ? 'diff.easy' : d === 'medium' ? 'diff.medium' : d === 'hard' ? 'diff.hard' : 'diff.perfect';
 }
